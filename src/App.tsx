@@ -67,6 +67,9 @@ export default function App() {
       if (code === 'KeyA' || code === 'ArrowLeft') engine.setInputKey('left', down);
       if (code === 'KeyD' || code === 'ArrowRight') engine.setInputKey('right', down);
       if (code === 'Space') engine.setInputKey('boost', down);
+      if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyJ') {
+        engine.setInputKey('jump', down);
+      }
 
       if (down && !e.repeat) {
         if (code === 'KeyH') engine.honk();
@@ -85,6 +88,7 @@ export default function App() {
       engine.setInputKey('left', false);
       engine.setInputKey('right', false);
       engine.setInputKey('boost', false);
+      engine.setInputKey('jump', false);
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -145,6 +149,10 @@ export default function App() {
     engineRef.current?.honk();
   }, []);
 
+  const handleJump = useCallback(() => {
+    engineRef.current?.triggerJump();
+  }, []);
+
   const handleReset = useCallback(() => {
     engineRef.current?.resetTruck();
   }, []);
@@ -201,6 +209,7 @@ export default function App() {
         onToggleHelper={handleToggleHelper}
         onSetBigMapOpen={setBigMapOpen}
         onHonk={handleHonk}
+        onJump={handleJump}
         onReset={handleReset}
         onDismissCelebration={handleDismissCelebration}
         onVirtualInput={handleVirtualInput}

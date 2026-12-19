@@ -62,6 +62,7 @@ export interface InputState {
   left: boolean;
   right: boolean;
   boost: boolean;
+  jump: boolean;
 }
 
 export interface HudSnapshot {

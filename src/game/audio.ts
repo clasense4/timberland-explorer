@@ -375,6 +375,27 @@ export class ProceduralAudio {
     osc.stop(now + 0.2);
   }
 
+  public playJump(vehicleType: 'truck' | 'buggy' = 'truck'): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const isBuggy = vehicleType === 'buggy';
+
+    // Crisp hydraulic spring pop + airy upward sweep
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = isBuggy ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(isBuggy ? 155 : 115, now);
+    osc.frequency.exponentialRampToValueAtTime(isBuggy ? 460 : 320, now + 0.16);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
+
   public dispose(): void {
     try {
       this.engineOsc1?.stop();

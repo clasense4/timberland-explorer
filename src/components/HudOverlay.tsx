@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Camera,
   Car,
   ChevronDown,
@@ -52,6 +53,7 @@ interface HudOverlayProps {
   onToggleHelper: () => void;
   onSetBigMapOpen: (open: boolean) => void;
   onHonk: () => void;
+  onJump: () => void;
   onReset: () => void;
   onDismissCelebration: () => void;
   onVirtualInput: (key: keyof InputState, down: boolean) => void;
@@ -179,6 +181,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onToggleHelper,
   onSetBigMapOpen,
   onHonk,
+  onJump,
   onReset,
   onDismissCelebration,
   onVirtualInput,
@@ -443,8 +446,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               </button>
             </div>
 
-            {/* Right Side: Icon Buttons for Honk, Turbo, Brake & Gas Pedal */}
-            <div className="pointer-events-auto grid grid-cols-2 gap-1.5 sm:gap-2">
+            {/* Right Side: Icon Buttons for Honk, Jump, Turbo, Brake & Gas Pedal */}
+            <div className="pointer-events-auto grid grid-cols-3 gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onPointerDown={(e) => {
@@ -463,6 +466,22 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
               <button
                 type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onJump();
+                }}
+                className="flex h-12 w-14 touch-none select-none flex-col items-center justify-center gap-0.5 rounded-2xl border border-emerald-300/45 text-emerald-200 shadow-lg transition-transform active:scale-95 [@media(max-height:480px)]:h-11 [@media(max-height:480px)]:w-13 sm:h-14 sm:w-16"
+                style={{ backgroundColor: 'rgba(6, 78, 59, 0.88)' }}
+                aria-label="Jump"
+                title="Jump"
+              >
+                <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
+                <span className="text-[9px] font-semibold text-emerald-200">Jump</span>
+              </button>
+
+              <button
+                type="button"
                 {...bindHold('boost')}
                 className="flex h-12 w-14 touch-none select-none flex-col items-center justify-center gap-0.5 rounded-2xl border border-amber-300/45 text-amber-300 shadow-lg transition-transform active:scale-95 [@media(max-height:480px)]:h-11 [@media(max-height:480px)]:w-13 sm:h-14 sm:w-16"
                 style={{ backgroundColor: 'rgba(120, 53, 15, 0.88)' }}
@@ -473,10 +492,12 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <span className="text-[9px] font-semibold text-amber-200">Turbo</span>
               </button>
 
+              <div className="hidden sm:block" />
+
               <button
                 type="button"
                 {...bindHold('backward')}
-                className="flex h-14 w-14 touch-none select-none flex-col items-center justify-center gap-0.5 rounded-2xl border border-rose-400/35 text-rose-200 shadow-lg transition-transform active:scale-95 [@media(max-height:480px)]:h-12 [@media(max-height:480px)]:w-13 sm:h-16 sm:w-16"
+                className="col-start-2 flex h-14 w-14 touch-none select-none flex-col items-center justify-center gap-0.5 rounded-2xl border border-rose-400/35 text-rose-200 shadow-lg transition-transform active:scale-95 [@media(max-height:480px)]:h-12 [@media(max-height:480px)]:w-13 sm:h-16 sm:w-16"
                 style={{ backgroundColor: 'rgba(42, 18, 22, 0.88)' }}
                 aria-label="Brake or Reverse"
                 title="Brake"
@@ -639,7 +660,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   })}
                 </div>
 
-                {/* Playful Actions: Honk, Turbo, Random Reset */}
+                {/* Playful Actions: Honk, Jump, Turbo, Random Reset */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -647,6 +668,14 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                     className="min-h-[36px] rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/20 whitespace-nowrap shrink-0"
                   >
                     Honk (H)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onJump}
+                    className="flex min-h-[36px] items-center gap-1 rounded-lg border border-emerald-300/40 bg-emerald-600/90 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-500 whitespace-nowrap shrink-0"
+                  >
+                    <ArrowUp className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} />
+                    <span>Jump (Shift)</span>
                   </button>
                   <button
                     type="button"
@@ -669,7 +698,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
               {/* Quiet Single-Line Legend */}
               <div className="mt-2 hidden border-t border-white/10 pt-1.5 text-center text-xs text-stone-300 sm:block">
-                Drive: WASD / Arrows · Look: Drag mouse &amp; scroll · Turbo: Space · Honk: H · Map: M · Helper: G · Reset: R
+                Drive: WASD / Arrows · Look: Drag mouse &amp; scroll · Jump: Shift / J · Turbo: Space · Honk: H · Map: M · Helper: G · Reset: R
               </div>
             </div>
           )}

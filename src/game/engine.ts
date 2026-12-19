@@ -41,6 +41,10 @@ interface VehicleSpec {
   maxComp: number;
   hoodHeight: number;
   rollFactor: number;
+  jumpVelocity: number;
+  airGravityUp: number;
+  airGravityDown: number;
+  rampLaunchBoost: number;
 }
 
 const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
@@ -56,6 +60,10 @@ const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
     maxComp: 0.54,
     hoodHeight: 2.75,
     rollFactor: 3.2,
+    jumpVelocity: 11.4,
+    airGravityUp: 14.2,
+    airGravityDown: 17.8,
+    rampLaunchBoost: 1.18,
   },
   buggy: {
     scale: 0.86,
@@ -69,6 +77,10 @@ const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
     maxComp: 0.44,
     hoodHeight: 2.05,
     rollFactor: 2.1,
+    jumpVelocity: 12.8,
+    airGravityUp: 13.0,
+    airGravityDown: 16.6,
+    rampLaunchBoost: 1.24,
   },
 };
 
@@ -269,6 +281,13 @@ export class MonsterTruckGameEngine {
   private airTime = 0;
   private peakFallVel = 0;
   private prevAvgGroundY = 0;
+  private prevFrontGroundY = 0;
+  private prevRearGroundY = 0;
+  private coyoteTimer = 0;
+  private jumpBufferTimer = 0;
+  private jumpCooldown = 0;
+  private recentClimbVel = 0;
+  private launchAssistTimer = 0;
   private wasInWater = false;
   private rpm = 850;
   private gear = 1;
@@ -289,6 +308,7 @@ export class MonsterTruckGameEngine {
     left: false,
     right: false,
     boost: false,
+    jump: false,
   };
   private cameraMode: CameraMode = 'chase';
   private timeOfDay: TimeOfDay = 'morning';
@@ -413,6 +433,8 @@ export class MonsterTruckGameEngine {
     this.truck = this.buildVehicle(this.vehicleType, this.truckColor);
     this.pos.y = surfaceHeightAt(this.pos.x, this.pos.z);
     this.prevAvgGroundY = this.pos.y;
+    this.prevFrontGroundY = this.pos.y;
+    this.prevRearGroundY = this.pos.y;
     this.truck.root.position.copy(this.pos);
     this.scene.add(this.truck.root);
 
@@ -631,10 +653,19 @@ export class MonsterTruckGameEngine {
   };
 
   public setInputKey(key: keyof InputState, down: boolean): void {
+    const wasDown = this.input[key];
     this.input[key] = down;
+    if (key === 'jump' && down && !wasDown) {
+      this.jumpBufferTimer = 0.14;
+    }
     if (down) {
       this.audio.unlock();
     }
+  }
+
+  public triggerJump(): void {
+    this.jumpBufferTimer = 0.14;
+    this.audio.unlock();
   }
 
   private buildVehicle(type: VehicleType, color: TruckColorId): ReturnType<typeof createMonsterTruck> {
@@ -707,6 +738,13 @@ export class MonsterTruckGameEngine {
     this.airTime = 0;
     this.peakFallVel = 0;
     this.prevAvgGroundY = spawnY;
+    this.prevFrontGroundY = spawnY;
+    this.prevRearGroundY = spawnY;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.jumpCooldown = 0;
+    this.recentClimbVel = 0;
+    this.launchAssistTimer = 0;
     this.starsCollected = 0;
     this.celebrating = false;
     this.celebrationTriggered = false;
@@ -778,6 +816,13 @@ export class MonsterTruckGameEngine {
     this.airTime = 0;
     this.peakFallVel = 0;
     this.prevAvgGroundY = spot.y;
+    this.prevFrontGroundY = spot.y;
+    this.prevRearGroundY = spot.y;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.jumpCooldown = 0;
+    this.recentClimbVel = 0;
+    this.launchAssistTimer = 0;
     this.celebrating = false;
     this.celebrationTriggered = false;
     this.fireworkShowTimer = 0;
@@ -985,12 +1030,18 @@ export class MonsterTruckGameEngine {
     let avgGroundY = this.pos.y;
     let groundedCount = 4;
     let maxImpactVel = 0;
+    let jumpedThisFrame = false;
     let compFL = REST_SAG;
     let compFR = REST_SAG;
     let compRL = REST_SAG;
     let compRR = REST_SAG;
 
     for (let step = 0; step < subSteps; step++) {
+      this.coyoteTimer = Math.max(0, this.coyoteTimer - subDt);
+      this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - subDt);
+      this.jumpCooldown = Math.max(0, this.jumpCooldown - subDt);
+      this.launchAssistTimer = Math.max(0, this.launchAssistTimer - subDt);
+
       const sinY = Math.sin(this.yaw);
       const cosY = Math.cos(this.yaw);
       const fx = -sinY;
@@ -1012,7 +1063,9 @@ export class MonsterTruckGameEngine {
       const hFR = surfaceHeightAt(frX, frZ);
       const hRL = surfaceHeightAt(rlX, rlZ);
       const hRR = surfaceHeightAt(rrX, rrZ);
-      avgGroundY = (hFL + hFR + hRL + hRR) * 0.25;
+      const frontGroundY = (hFL + hFR) * 0.5;
+      const rearGroundY = (hRL + hRR) * 0.5;
+      avgGroundY = (frontGroundY + rearGroundY) * 0.5;
 
       const sinPitch = Math.sin(this.pitchAngle);
       const sinRoll = Math.sin(this.rollAngle);
@@ -1049,6 +1102,66 @@ export class MonsterTruckGameEngine {
       const frontGrounded = gFL + gFR;
       const rearGrounded = gRL + gRR;
 
+      // Track upward ramp/crest climb velocity with short decay so lip launches keep momentum
+      const frontRiseVel = (frontGroundY - this.prevFrontGroundY) / subDt;
+      const rearRiseVel = (rearGroundY - this.prevRearGroundY) / subDt;
+      const avgRiseVel = (avgGroundY - this.prevAvgGroundY) / subDt;
+      const activeClimbVel = THREE.MathUtils.clamp(
+        Math.max(avgRiseVel, frontRiseVel * 0.9, rearRiseVel * 0.9),
+        0,
+        22
+      );
+      if (groundedCount > 0) {
+        this.recentClimbVel = Math.max(
+          this.recentClimbVel * Math.exp(-4.8 * subDt),
+          activeClimbVel
+        );
+        if (groundedCount >= 2 || activeClimbVel > 1.2) {
+          this.coyoteTimer = 0.16;
+        }
+      } else {
+        this.recentClimbVel *= Math.exp(-5.5 * subDt);
+      }
+
+      // Manual hydraulic jump with coyote time & jump buffer
+      if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0 && this.jumpCooldown <= 0) {
+        this.jumpBufferTimer = 0;
+        this.coyoteTimer = 0;
+        this.jumpCooldown = 0.28;
+        this.launchAssistTimer = Math.max(this.launchAssistTimer, 0.22);
+        const targetJumpVel = spec.jumpVelocity + Math.min(4.2, this.recentClimbVel * 0.35);
+        this.velY = Math.max(this.velY + 2.4, targetJumpVel);
+        this.pos.y += 0.08;
+        this.pitchVel = Math.max(this.pitchVel, 1.15);
+        this.chassisBounceVel += 3.2;
+        jumpedThisFrame = true;
+      }
+
+      // Ramp-lip launch assist: fire when the leading axle clears a ramp lip while climbing fast
+      const frontDrop = this.prevFrontGroundY - frontGroundY;
+      const rearDrop = this.prevRearGroundY - rearGroundY;
+      const clearingLipForward =
+        this.speed > 5.5 && (frontDrop > 0.18 || (frontGrounded === 0 && rearGrounded > 0));
+      const clearingLipReverse =
+        this.speed < -5.5 && (rearDrop > 0.18 || (rearGrounded === 0 && frontGrounded > 0));
+      if (
+        this.launchAssistTimer <= 0 &&
+        this.recentClimbVel > 2.4 &&
+        (clearingLipForward || clearingLipReverse)
+      ) {
+        const launchVy = Math.max(
+          this.velY,
+          this.recentClimbVel * spec.rampLaunchBoost,
+          Math.abs(this.speed) * 0.34
+        );
+        this.velY = Math.min(21, launchVy);
+        this.launchAssistTimer = 0.36;
+        this.pitchVel = clearingLipForward
+          ? Math.max(this.pitchVel, 0.85)
+          : Math.min(this.pitchVel, -0.85);
+        this.chassisBounceVel += 1.6;
+      }
+
       // Ground-coupled drive acceleration, rolling/air drag, slope gravity & steering
       const driveTraction = groundedCount > 0 ? 0.35 + 0.65 * groundedRatio : 0;
       if (this.input.forward) {
@@ -1060,7 +1173,7 @@ export class MonsterTruckGameEngine {
           this.speed -= 16 * driveTraction * subDt;
         }
       } else {
-        const dragRate = groundedCount > 0 ? 1.95 * groundedRatio + 0.15 : 0.16;
+        const dragRate = groundedCount > 0 ? 1.95 * groundedRatio + 0.15 : 0.14;
         this.speed *= Math.exp(-dragRate * subDt);
         if (groundedCount > 0 && Math.abs(this.speed) < 0.08) this.speed = 0;
       }
@@ -1073,7 +1186,7 @@ export class MonsterTruckGameEngine {
 
       const speedFactor = Math.min(1, Math.abs(this.speed) / 4.2);
       const turnDir = this.speed >= -0.2 ? 1 : -1;
-      const steerTraction = groundedCount > 0 ? 0.3 + 0.7 * groundedRatio : 0.05;
+      const steerTraction = groundedCount > 0 ? 0.3 + 0.7 * groundedRatio : 0.18;
       this.yaw += this.steerAngle * spec.turnRate * speedFactor * turnDir * steerTraction * subDt;
 
       const nSinY = Math.sin(this.yaw);
@@ -1090,7 +1203,7 @@ export class MonsterTruckGameEngine {
       for (let pass = 0; pass < 2; pass++) {
         for (let i = 0; i < obs.length; i++) {
           const o = obs[i];
-          if (o.topY !== undefined && this.pos.y >= o.topY - 0.2) continue;
+          if (o.topY !== undefined && this.pos.y >= o.topY - 0.35) continue;
           const dx = this.pos.x - o.x;
           const dz = this.pos.z - o.z;
           const minD = truckRadius + o.radius;
@@ -1135,30 +1248,39 @@ export class MonsterTruckGameEngine {
         this.speed *= 0.88;
       }
 
-      // Vertical spring integration + ballistic gravity
+      // Vertical spring integration + variable air gravity for crisp, floaty-apex jumps
+      const activeGravity =
+        groundedCount === 0
+          ? this.velY > 0
+            ? spec.airGravityUp
+            : spec.airGravityDown
+          : GRAVITY;
       const totalSpringAccel = fFL + fFR + fRL + fRR;
-      this.velY += (totalSpringAccel - GRAVITY) * subDt;
+      this.velY += (totalSpringAccel - activeGravity) * subDt;
       this.pos.y += this.velY * subDt;
 
       // Pitch & roll rotational dynamics from suspension forces + cornering body lean + air attitude control
       let rawPitchForce = (fFL + fFR) - (fRL + fRR);
-      // Avoid premature nose-dive when front wheels clear a ramp lip while climbing
-      if (frontGrounded === 0 && rearGrounded > 0 && this.velY > 1.2 && rawPitchForce < 0) {
-        rawPitchForce *= 0.25;
+      // Avoid premature nose-dive when clearing a ramp lip while climbing or launching
+      if (
+        (this.launchAssistTimer > 0 || (frontGrounded === 0 && rearGrounded > 0 && this.velY > 0.6)) &&
+        rawPitchForce < 0
+      ) {
+        rawPitchForce *= 0.12;
       }
       const airNoseControl =
         groundedCount === 0
-          ? (this.input.forward ? 1.15 : 0) + (this.input.backward ? -1.45 : 0) - 0.16
+          ? (this.input.forward ? 1.45 : 0) + (this.input.backward ? -1.7 : 0) - 0.08
           : 0;
       const driveSquat = groundedCount > 0 && this.input.forward ? 1.35 * groundedRatio : 0;
-      const pitchAccel = rawPitchForce * 0.44 - this.pitchVel * (groundedCount > 0 ? 5.2 : 1.8) + airNoseControl + driveSquat;
+      const pitchAccel = rawPitchForce * 0.44 - this.pitchVel * (groundedCount > 0 ? 5.2 : 2.1) + airNoseControl + driveSquat;
       this.pitchVel += pitchAccel * subDt;
       this.pitchAngle = THREE.MathUtils.clamp(this.pitchAngle + this.pitchVel * subDt, -0.56, 0.56);
       if (Math.abs(this.pitchAngle) >= 0.559) this.pitchVel *= 0.4;
 
       const rawRollForce = (fFR + fRR) - (fFL + fRL);
       const turnCentrifugalRoll = -this.steerAngle * (this.speed / spec.maxSpeed) * spec.rollFactor * groundedRatio;
-      const rollAccel = rawRollForce * 0.48 + turnCentrifugalRoll - this.rollVel * (groundedCount > 0 ? 5.8 : 2.2);
+      const rollAccel = rawRollForce * 0.48 + turnCentrifugalRoll - this.rollVel * (groundedCount > 0 ? 5.8 : 2.4);
       this.rollVel += rollAccel * subDt;
       this.rollAngle = THREE.MathUtils.clamp(this.rollAngle + this.rollVel * subDt, -0.42, 0.42);
       if (Math.abs(this.rollAngle) >= 0.419) this.rollVel *= 0.4;
@@ -1178,8 +1300,10 @@ export class MonsterTruckGameEngine {
       const penRR = hRR - maxSink - cYRR;
       const maxPen = Math.max(penFL, penFR, penRL, penRR);
 
-      const groundRiseVel = THREE.MathUtils.clamp((avgGroundY - this.prevAvgGroundY) / subDt, 0, 14);
+      const groundRiseVel = THREE.MathUtils.clamp(avgRiseVel, 0, 18);
       this.prevAvgGroundY = avgGroundY;
+      this.prevFrontGroundY = frontGroundY;
+      this.prevRearGroundY = rearGroundY;
 
       if (maxPen > 0) {
         this.pos.y += maxPen;
@@ -1191,15 +1315,38 @@ export class MonsterTruckGameEngine {
           this.velY = Math.max(0, -this.velY * 0.14);
         } else if (groundedCount >= 2 && groundRiseVel > 1.0) {
           // Ramp/crest upward deflection follows the ramp slope at high speed
-          this.velY = Math.max(this.velY, groundRiseVel * 0.92);
+          this.velY = Math.max(this.velY, groundRiseVel * 1.04);
         }
-        // Align pitch on hard axle bump-stop hits
+        // Align pitch on hard axle bump-stop hits (skip rear nose-down kick during ramp launches)
         if (penFL > 0 || penFR > 0) {
           this.pitchVel += Math.max(penFL, penFR) * 4.5;
         }
-        if (penRL > 0 || penRR > 0) {
+        if ((penRL > 0 || penRR > 0) && this.launchAssistTimer <= 0) {
           this.pitchVel -= Math.max(penRL, penRR) * 4.5;
         }
+      }
+    }
+
+    if (jumpedThisFrame) {
+      this.audio.playJump(this.vehicleType);
+      const sinY = Math.sin(this.yaw);
+      const cosY = Math.cos(this.yaw);
+      const fx = -sinY;
+      const fz = -cosY;
+      const rx = cosY;
+      const rz = -sinY;
+      const inCreek = groundHeightAt(this.pos.x, this.pos.z) < WATER_LEVEL + 0.15;
+      for (let b = 0; b < 4; b++) {
+        const side = b % 2 === 0 ? -1 : 1;
+        const end = b < 2 ? 1 : -1;
+        this.emitParticle(
+          this.pos.x + fx * halfWheelbase * end + rx * halfTrack * side,
+          this.pos.y + 0.1,
+          this.pos.z + fz * halfWheelbase * end + rz * halfTrack * side,
+          inCreek,
+          1.2,
+          3.2
+        );
       }
     }
 

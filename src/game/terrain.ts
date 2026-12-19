@@ -305,7 +305,13 @@ export function surfaceHeightAt(x: number, z: number, mapId: MapId = activeMapId
     if (Math.abs(lx) <= halfW && Math.abs(lz) <= halfL) {
       const t = (lz + halfL) / ramp.length;
       const baseH = groundHeightAt(ramp.x, ramp.z, mapId);
-      const rampSurface = baseH + Math.pow(t, 1.18) * ramp.height;
+      // Exact quadratic Bezier matching ExtrudeGeometry shape: P0=0.02, P1=0.36*H, P2=H
+      const oneMinusT = 1 - t;
+      const rampOffset =
+        oneMinusT * oneMinusT * 0.02 +
+        2 * oneMinusT * t * (ramp.height * 0.36) +
+        t * t * ramp.height;
+      const rampSurface = baseH + rampOffset;
       if (rampSurface > h) {
         h = rampSurface;
       }
