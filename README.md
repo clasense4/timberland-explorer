@@ -1,6 +1,6 @@
 # Timberland Monster Truck Explorer
 
-An open-world 3D mountain forest monster truck exploration game built for children in Google Chrome using **Three.js**, **WebGL**, **React**, and **TypeScript**. With no timers, fail states, or rigid walls, kids can freely drive, smash crates, splash through mountain creeks, spot forest animals, launch off stunt ramps, and hunt for randomized Golden Pine Stars across an alpine valley.
+An open-world 3D exploration and stunt-driving game built with **Three.js**, **WebGL**, **React**, and **TypeScript**. With no timers or fail states, players can freely explore **4 expansive maps** (including a giant rectangular 4-biome world), switch between a **Monster Truck** and a **Dune Buggy**, launch off stunt ramps with manual hydraulic jumping, smash props, splash through rivers, greet wildlife, and hunt for randomized Golden Stars.
 
 ![Timberland Monster Truck Explorer — Desktop Gameplay](docs/screenshot.png)
 
@@ -15,34 +15,47 @@ An open-world 3D mountain forest monster truck exploration game built for childr
 ### Mobile Landscape Touch Controls
 ![Mobile Landscape Controls](docs/screenshot-mobile.png)
 
-## What the Game Can Do
+## What Has Been Built
 
-### Open-World Mountain Forest (`800m × 800m` Drivable Valley)
-- **Expansive Procedural Terrain**: Rolling sunlit meadows, winding dirt exploration loops, *Base Clearing*, *Crystal Creek*, *Lookout Peak*, *Jump Meadow*, *Whispering Pines*, *Cedar Summit*, *Sunny Knoll*, and snow-dusted perimeter ridges.
-- **Full-Valley Crystal Creek & Alpine Ponds**: Continuous procedural water basins with animated shimmer ripples where driving into water triggers 3D splash droplets, 14 expanding water ripple rings, four-wheel wake plumes, a `SPLASH!` HUD badge, and synthesized splash audio.
-- **Solid Trees & Mossy Boulders**: Every pine tree, birch tree, and granite boulder has solid trunk/rock collision with smooth sliding deflection so the truck feels grounded without getting permanently trapped.
-- **30 Smashable Props**: Wooden crates, golden hay bales, and bright traffic cones scattered along trails and ramp approaches fly spinning through the air when hit and gently respawn after a few seconds.
-- **16 Animated Forest Animals**: Friendly deer, foxes, and pond ducks roam meadows and creek banks—honk or drive close to make them perk up, hop, or chirp back!
-- **3 Arched Wooden Log Bridges & 10 Stunt Ramps**: Built directly into the continuous drivable heightfield for creek crossings and high-flying jumps.
-- **12 Randomized Golden Pine Stars & Fireworks Celebration**: Each session or reset spawns 12 glowing stars at fresh locations. Collecting all 12 launches colorful sky fireworks bursts, celebration fanfare audio, and a **Play Again!** banner.
+### 4 Playable Maps
+Switch maps live from the bottom dock at any time (`Forest` | `Canyon` | `City` | `All 4`):
 
-### Monster Truck Physics & Customization
-- **Realistic 4-Corner Suspension & Ramp Jumping**: Independent four-wheel ground-contact ray/height sampling, pitch/roll spring-damper physics, airborne ballistic arcs, squash-and-bounce landings, and treaded oversized tires.
-- **Customizable Paint & Time of Day**: Switch between 5 paint colors (*Trail Red*, *Timber Orange*, *Pine Green*, *Alpine Blue*, *Sunburst Gold*) and 3 lighting presets (*Morning*, *Sunset*, *Starlight*).
+1. **Timberland Valley (`Forest` — Circular, `1240m` diameter)**
+   - Expanded alpine pine valley with rolling meadows, winding dirt trails, *Crystal Creek*, *Lookout Peak* ranger cabin, mossy boulders, birch groves, 5 arched wooden bridges, and 16 stunt ramps.
+2. **Red Rock Canyon (`Canyon` — Circular, `1240m` diameter)**
+   - Sun-baked desert mesas, sweeping rally loops, saguaro cacti, oasis date palms, turquoise oasis lagoons, the drive-through *Sunstone Arch*, sandstone boulders, bridges, and stunt ramps.
+3. **Metro Skyline (`City` — Circular, `1240m` diameter)**
+   - Grid of paved avenues, skyscrapers with procedural window textures that light up at **Starlight**, streetlamps, *Metro Park* with wildlife, the rotating *Skyline Spire* landmark, harbor river with steel bridges, and urban stunt ramps.
+4. **Grand Frontier (`All 4` — Rectangular, `1920m × 1440m`)**
+   - A much larger **rectangular** world combining all 4 biomes connected by cross-map highways, a rectangular beltway, and the *Grand Canal* (with 5 steel bridges and 18 stunt ramps):
+     - **NW — Timberland Woods**: Pine & birch forests, *Wood Pond*, and the *Lookout Cabin* ridge.
+     - **NE — Red Rock Desert**: Saguaro cacti, *Desert Oasis* with date palms, and the drive-through *Sunstone Arch*.
+     - **SW — Metro City**: City grid district, glowing skyscrapers, streetlamps, and the *Skyline Spire*.
+     - **SE — Frost Glacier (Ice)**: Crystalline ice spires, snow-frosted pines, glacial lagoon, and the glowing *Aurora Citadel*.
+   - Features **16 randomized stars** (4 per biome quadrant), biome-blended dust plumes, and a **rectangular** Big Map and Mini-Map Radar layout.
 
-### Navigation, Mini-Map Radar, Big Map & Helper Mode
-- **Live Mini-Map Radar**: Rotating truck-centered radar showing trails, water, bridges, ramps, and remaining stars.
-- **Clickable Big Map (`M`)**: Tap the Mini-Map Radar (or press `M`) to open the full-valley **Timberland Valley Map** with labeled landmarks, bridges, ramps, truck heading, and missing star markers.
-- **Kid-Friendly Helper Mode (`G`)**: Toggle **Helper** from the top bar, Big Map modal, or `G` key to activate:
-  - A floating **3D golden arrow** above the truck pointing toward the nearest uncollected star.
-  - Tall glowing **golden sky beacons** rising above every remaining star.
-  - Dashed **golden route lines** and nearest-star distance readout on both the Mini-Map Radar and Big Map.
+### 2 Drivable Vehicles
+Switch between vehicles live from the dock:
+- **Monster Truck**: Oversized treaded tires, high suspension clearance, heavy bouncy landings, and deep engine rumble.
+- **Dune Buggy**: Lightweight open-cage frame, wider agile handling, snappier acceleration, and nimble airtime.
 
-### Camera, HUD & Touch Controls
-- **360° Mouse Look & Zoom**: Click and drag anywhere to orbit around the truck, scroll to zoom in/out, and double-click (or tap **Center View**) to recenter behind the truck. Switch between **Chase**, **Wide**, and **Hood** cameras.
-- **Compact Live Tachometer**: Analog-style SVG RPM dial with digital `km/h` readout, current zone name, and star progress.
-- **Mobile Landscape Drive Pad**: Left/right steering arrows on the left paired with **Honk**, **Turbo**, **Brake**, and **Pedal** icon controls on the right.
-- **100% Procedural Web Audio**: Synthesized engine rumble, two-tone air horn, water splashes, prop smashes, animal chirps, landing thuds, star chimes, and firework bursts with one-tap mute.
+### Jumping & Height-Aware 3D Physics
+- **Manual Hydraulic Jump (`Shift` / `J` / Jump Button)**: Dedicated hop control with **coyote time** and **jump buffering** for responsive timing on flat ground and ramps.
+- **Speed-Coupled Ramp Launches**: Launches scale naturally with forward speed (no artificial high-bounce spikes at slow speeds).
+- **Solid Height-Aware Collisions**:
+  - Exact rotated center + 4-wheel OBB collision checks for ramp side/back walls and bridge approaches.
+  - Low steps and ramp lips are cleanly climbable; tall walls and undersides block the vehicle realistically.
+  - **Bridge Under-Clearance & Ceiling Bonks**: Driving under a bridge checks actual vertical clearance and gently bonks/stops the roof if it doesn't fit instead of snapping onto the bridge deck.
+  - Wide-tire 3-point footprint height sampling keeps wheels resting cleanly on ramp edges and bridges.
+  - Circular or rectangular world boundary clamping matching each map's exact shape.
+
+### Navigation, Customization, World Life & Audio
+- **Customizable Paint & Time of Day**: 5 paint colors (*Trail Red*, *Timber Orange*, *Pine Green*, *Alpine Blue*, *Sunburst Gold*) and 3 lighting presets (*Morning*, *Sunset*, *Starlight*).
+- **Smashable Props & Wildlife**: Crates, hay bales, and traffic cones fly spinning when hit and respawn; deer, foxes, and pond ducks react when you drive near or honk.
+- **Mini-Map Radar & Interactive Big Map (`M`)**: Rotating truck-centered radar and clickable full-map modal showing true circular or rectangular boundaries, biomes, roads, rivers, bridges, ramps, landmarks, and missing stars.
+- **Helper Mode (`G`)**: Floating 3D golden arrow above your vehicle, sky beacons on remaining stars, and dashed route lines with nearest-star distance on both maps.
+- **Camera, HUD & Touch Controls**: 360° mouse orbit, scroll zoom, **Chase** / **Wide** / **Hood** views, live SVG tachometer + `km/h` readout, and mobile landscape touch pad (steer, honk, jump, turbo, brake, gas).
+- **100% Procedural Web Audio**: Synthesized engine rumble, jump hydraulic pop, two-tone horn, splashes, smashes, animal chirps, landing thuds, star chimes, and fireworks with one-tap mute.
 
 ## Controls
 
@@ -50,14 +63,20 @@ An open-world 3D mountain forest monster truck exploration game built for childr
 | --- | --- |
 | Drive / Reverse | `W` / `S` or `Arrow Up` / `Arrow Down` |
 | Steer Left / Right | `A` / `D` or `Arrow Left` / `Arrow Right` |
+| Jump | `Shift` or `J` (or click/tap **Jump**) |
+| Turbo Boost | Hold `Space` |
+| Monster Horn | `H` |
 | Look Around (360°) | Click and drag mouse |
 | Zoom In / Out | Mouse scroll wheel |
 | Center Camera | Double-click canvas or click **Center View** |
-| Turbo Boost | Hold `Space` |
-| Monster Horn | `H` |
 | Open / Close Big Map | `M` (or click the Mini-Map Radar) / `Esc` |
 | Toggle Helper Mode | `G` (or click **Helper**) |
-| Random Reset (Truck & Stars) | `R` |
+| Random Reset (Vehicle & Stars) | `R` |
+
+## Future Roadmap: Multiplayer
+
+A future multiplayer design document is ready for when we revisit online play:
+- See **[`docs/multiplayer-plan.md`](docs/multiplayer-plan.md)** for the proposed casual "drive together" room-relay architecture, WebSocket message protocol, phased rollout plan, and hosting options.
 
 ## Tech Stack
 
@@ -68,20 +87,24 @@ An open-world 3D mountain forest monster truck exploration game built for childr
 ## Project Structure
 
 ```text
+docs/
+├── multiplayer-plan.md         # Future casual multiplayer room-relay architecture & roadmap
+└── screenshot*.png             # Gameplay, Helper Mode, Big Map, and mobile screenshots
 src/
-├── App.tsx                     # Canvas mount, keyboard bindings (WASD, H, M, G, R), and state wiring
+├── App.tsx                     # Canvas mount, keyboard bindings (WASD, Shift/J, H, M, G, R), state wiring
 ├── components/
-│   ├── BigMapModal.tsx         # Full-valley interactive map modal with landmarks & Helper guide
-│   ├── HudOverlay.tsx          # Tachometer gauge, Helper toggle, touch drive pad, customization dock
-│   └── MiniMapRadar.tsx        # Clickable rotating radar showing trails, water, ramps, and stars
+│   ├── BigMapModal.tsx         # Circular & rectangular interactive full-map modal with landmarks & Helper guide
+│   ├── HudOverlay.tsx          # Tachometer gauge, Helper toggle, touch pad, map/vehicle/color/sky dock
+│   └── MiniMapRadar.tsx        # Clickable rotating radar supporting both circular & rectangular worlds
 └── game/
-    ├── audio.ts                # Procedural Web Audio synth (engine, horn, splash, smash, chirps, fireworks)
-    ├── engine.ts               # Three.js renderer, 4-wheel jump physics, particles, 3D helper arrow, camera
-    ├── terrain.ts              # Analytical heightfield, continuous creek/lakes, trails, bridges, ramps
-    ├── textures.ts             # Procedural canvas textures (tread, wood, bark, terrain, water ripples)
+    ├── audio.ts                # Procedural Web Audio synth (engine, jump, horn, splash, smash, fireworks)
+    ├── buggy.ts                # Multi-part 3D Dune Buggy rig and paint material controller
+    ├── engine.ts               # Three.js renderer, height-aware 4-wheel physics, ramp/bridge collisions, sky & particles
+    ├── terrain.ts              # 4-map analytical heightfields (Timberland, Canyon, City, Grand Frontier), rivers, bridges, ramps
+    ├── textures.ts             # Procedural canvas textures (tread, wood, bark, terrain, city windows, water ripples)
     ├── truck.ts                # Multi-part 3D Monster Truck rig and paint material controller
-    ├── types.ts                # Shared TypeScript interfaces and color presets
-    └── worldProps.ts           # Instanced forest, solid obstacles, smashables, animals, stars & beacons
+    ├── types.ts                # Shared TypeScript interfaces, map & vehicle options, color presets
+    └── worldProps.ts           # Instanced 4-biome scenery, landmarks, obstacles, smashables, animals, stars & beacons
 ```
 
 ## Running Locally

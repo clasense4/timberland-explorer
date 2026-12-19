@@ -4,8 +4,9 @@ import { ProceduralAudio } from './audio';
 import { createDuneBuggy } from './buggy';
 import {
   WATER_LEVEL,
-  WORLD_RADIUS,
   createTerrainAndWater,
+  getGrandBiomeWeights,
+  getMapBounds,
   getMapBridges,
   getMapRamps,
   getZoneNameAt,
@@ -240,7 +241,47 @@ const CITY_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
   },
 };
 
+const GRAND_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
+  morning: {
+    bg: 0x90ccf6,
+    fog: 0xdcebf7,
+    fogDensity: 0.00095,
+    sunColor: 0xfff8ec,
+    sunIntensity: 2.25,
+    sunPos: [105, 138, 72],
+    hemiSky: 0xb2e1ff,
+    hemiGround: 0x737d85,
+    hemiIntensity: 1.0,
+    isNight: false,
+  },
+  sunset: {
+    bg: 0xed926a,
+    fog: 0xdfa080,
+    fogDensity: 0.0011,
+    sunColor: 0xffba82,
+    sunIntensity: 2.3,
+    sunPos: [-135, 48, -76],
+    hemiSky: 0xffcca8,
+    hemiGround: 0x454a5c,
+    hemiIntensity: 0.88,
+    isNight: false,
+  },
+  starlight: {
+    bg: 0x0b162a,
+    fog: 0x10203a,
+    fogDensity: 0.00125,
+    sunColor: 0xa9d2ff,
+    sunIntensity: 1.15,
+    sunPos: [70, 112, -78],
+    hemiSky: 0x5280bf,
+    hemiGround: 0x223044,
+    hemiIntensity: 0.78,
+    isNight: true,
+  },
+};
+
 function getSkyPreset(mapId: MapId, timeOfDay: TimeOfDay): SkyPreset {
+  if (mapId === 'grand') return GRAND_SKY_PRESETS[timeOfDay];
   if (mapId === 'canyon') return CANYON_SKY_PRESETS[timeOfDay];
   if (mapId === 'city') return CITY_SKY_PRESETS[timeOfDay];
   return SKY_PRESETS[timeOfDay];
@@ -465,7 +506,7 @@ export class MonsterTruckGameEngine {
     this.scene.environment = this.envRT.texture;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.3, 1650);
+    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.3, 2400);
 
     // 4. Outdoor 2-Light Rig
     this.hemiLight = new THREE.HemisphereLight(
@@ -868,7 +909,7 @@ export class MonsterTruckGameEngine {
 
   public resetTruck(): void {
     this.audio.unlock();
-    const spot = this.worldProps.getRandomSafeSpot(28, WORLD_RADIUS - 65);
+    const spot = this.worldProps.getRandomSafeSpot(28);
     this.pos.set(spot.x, spot.y + 1.1, spot.z);
     this.yaw = spot.yaw;
     this.velY = 0;
@@ -938,6 +979,11 @@ export class MonsterTruckGameEngine {
       p.r = 0.78;
       p.g = 0.95;
       p.b = 1.0;
+    } else if (this.mapId === 'grand') {
+      const w = getGrandBiomeWeights(x, z);
+      p.r = w.wood * 0.76 + w.desert * 0.88 + w.city * 0.72 + w.ice * 0.88;
+      p.g = w.wood * 0.66 + w.desert * 0.68 + w.city * 0.74 + w.ice * 0.95;
+      p.b = w.wood * 0.5 + w.desert * 0.44 + w.city * 0.78 + w.ice * 1.0;
     } else if (this.mapId === 'city') {
       p.r = 0.72;
       p.g = 0.74;
@@ -1597,14 +1643,34 @@ export class MonsterTruckGameEngine {
         this.speed *= Math.exp(-0.95 * subDt);
       }
 
-      // Soft valley perimeter turn-in
-      const radialDist = Math.hypot(this.pos.x, this.pos.z);
-      if (radialDist > WORLD_RADIUS) {
-        const nx = this.pos.x / radialDist;
-        const nz = this.pos.z / radialDist;
-        this.pos.x = nx * WORLD_RADIUS;
-        this.pos.z = nz * WORLD_RADIUS;
-        this.speed *= 0.88;
+      // Soft valley/map perimeter clamp (circular or rectangular)
+      const bounds = getMapBounds(this.mapId);
+      if (bounds.shape === 'rect') {
+        let hitWall = false;
+        if (this.pos.x > bounds.halfX) {
+          this.pos.x = bounds.halfX;
+          hitWall = true;
+        } else if (this.pos.x < -bounds.halfX) {
+          this.pos.x = -bounds.halfX;
+          hitWall = true;
+        }
+        if (this.pos.z > bounds.halfZ) {
+          this.pos.z = bounds.halfZ;
+          hitWall = true;
+        } else if (this.pos.z < -bounds.halfZ) {
+          this.pos.z = -bounds.halfZ;
+          hitWall = true;
+        }
+        if (hitWall) this.speed *= 0.9;
+      } else {
+        const radialDist = Math.hypot(this.pos.x, this.pos.z);
+        if (radialDist > bounds.radius) {
+          const nx = this.pos.x / radialDist;
+          const nz = this.pos.z / radialDist;
+          this.pos.x = nx * bounds.radius;
+          this.pos.z = nz * bounds.radius;
+          this.speed *= 0.88;
+        }
       }
 
       // Vertical spring integration + variable air gravity for crisp, floaty-apex jumps

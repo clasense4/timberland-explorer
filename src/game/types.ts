@@ -15,7 +15,7 @@ export const TRUCK_COLORS: TruckColorOption[] = [
   { id: 'sunburst', label: 'Sunburst Gold', hex: '#eab308', accentHex: '#f97316' },
 ];
 
-export type MapId = 'timberland' | 'canyon' | 'city';
+export type MapId = 'timberland' | 'canyon' | 'city' | 'grand';
 
 export interface MapOption {
   id: MapId;
@@ -42,6 +42,12 @@ export const MAP_OPTIONS: MapOption[] = [
     label: 'Metro Skyline',
     title: 'Metro Skyline',
     shortLabel: 'City',
+  },
+  {
+    id: 'grand',
+    label: 'Grand Frontier (4 Biomes)',
+    title: 'Grand Frontier',
+    shortLabel: 'All 4',
   },
 ];
 

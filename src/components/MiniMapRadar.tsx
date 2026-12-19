@@ -4,6 +4,8 @@ import {
   WATER_LEVEL,
   WORLD_RADIUS,
   creekSignedDistance,
+  getGrandBiomeWeights,
+  getMapBounds,
   getMapBridges,
   getMapRamps,
   groundHeightAt,
@@ -21,11 +23,37 @@ interface MiniMapRadarProps {
   onOpenBigMap: () => void;
 }
 
-const MAP_WORLD_HALF = WORLD_RADIUS + 40;
-const MAP_WORLD_SPAN = MAP_WORLD_HALF * 2;
-const OFF_PX = 260;
-const PX_PER_METER = OFF_PX / MAP_WORLD_SPAN;
-const RADAR_VIEW_RADIUS_M = 185;
+function getRadarDims(mapId: MapId) {
+  const bounds = getMapBounds(mapId);
+  if (bounds.shape === 'rect') {
+    const halfX = bounds.halfX + 60;
+    const halfZ = bounds.halfZ + 60;
+    const offW = 320;
+    const offH = 240;
+    return {
+      halfX,
+      halfZ,
+      spanX: halfX * 2,
+      spanZ: halfZ * 2,
+      offW,
+      offH,
+      pxPerM: offW / (halfX * 2),
+      viewRadiusM: 235,
+    };
+  }
+  const half = WORLD_RADIUS + 40;
+  const off = 260;
+  return {
+    halfX: half,
+    halfZ: half,
+    spanX: half * 2,
+    spanZ: half * 2,
+    offW: off,
+    offH: off,
+    pxPerM: off / (half * 2),
+    viewRadiusM: 185,
+  };
+}
 
 export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
   mapId,
@@ -41,22 +69,25 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
 
   // Pre-render static terrain, trails, water, ramps & bridges whenever mapId changes
   useEffect(() => {
+    const dims = getRadarDims(mapId);
+    const bounds = getMapBounds(mapId);
     const off = document.createElement('canvas');
-    off.width = OFF_PX;
-    off.height = OFF_PX;
+    off.width = dims.offW;
+    off.height = dims.offH;
     const ctx = off.getContext('2d');
     if (!ctx) return;
 
-    const img = ctx.createImageData(OFF_PX, OFF_PX);
+    const img = ctx.createImageData(dims.offW, dims.offH);
     const data = img.data;
 
     const isCanyon = mapId === 'canyon';
     const isCity = mapId === 'city';
-    for (let py = 0; py < OFF_PX; py++) {
-      const wz = -MAP_WORLD_HALF + (py / OFF_PX) * MAP_WORLD_SPAN;
-      for (let px = 0; px < OFF_PX; px++) {
-        const wx = -MAP_WORLD_HALF + (px / OFF_PX) * MAP_WORLD_SPAN;
-        const idx = (py * OFF_PX + px) * 4;
+    const isGrand = mapId === 'grand';
+    for (let py = 0; py < dims.offH; py++) {
+      const wz = -dims.halfZ + (py / dims.offH) * dims.spanZ;
+      for (let px = 0; px < dims.offW; px++) {
+        const wx = -dims.halfX + (px / dims.offW) * dims.spanX;
+        const idx = (py * dims.offW + px) * 4;
 
         const rDist = Math.hypot(wx, wz);
         const h = groundHeightAt(wx, wz, mapId);
@@ -67,7 +98,25 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
         let g = isCity ? 152 : isCanyon ? 168 : 112;
         let b = isCity ? 166 : isCanyon ? 112 : 58;
 
-        if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
+        if (isGrand) {
+          const w = getGrandBiomeWeights(wx, wz);
+          r = Math.round(w.wood * 60 + w.desert * 218 + w.city * 144 + w.ice * 204);
+          g = Math.round(w.wood * 124 + w.desert * 168 + w.city * 154 + w.ice * 234);
+          b = Math.round(w.wood * 64 + w.desert * 112 + w.city * 168 + w.ice * 250);
+          if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
+            r = 52;
+            g = 178;
+            b = 216;
+          } else if (trail > 0.28) {
+            r = 62;
+            g = 72;
+            b = 88;
+          } else if (bounds.shape === 'rect' && (Math.abs(wx) > bounds.halfX || Math.abs(wz) > bounds.halfZ)) {
+            r = 88;
+            g = 104;
+            b = 122;
+          }
+        } else if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
           r = isCity ? 43 : isCanyon ? 45 : 56;
           g = isCity ? 149 : isCanyon ? 204 : 178;
           b = isCity ? 196 : isCanyon ? 190 : 216;
@@ -113,25 +162,25 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     ctx.putImageData(img, 0, 0);
 
     getMapBridges(mapId).forEach((br) => {
-      const bx = (br.x + MAP_WORLD_HALF) * PX_PER_METER;
-      const bz = (br.z + MAP_WORLD_HALF) * PX_PER_METER;
+      const bx = (br.x + dims.halfX) * dims.pxPerM;
+      const bz = (br.z + dims.halfZ) * dims.pxPerM;
       ctx.save();
       ctx.translate(bx, bz);
       ctx.rotate(-br.yaw);
-      ctx.fillStyle = isCity ? '#38bdf8' : '#d97706';
+      ctx.fillStyle = isCity || isGrand ? '#38bdf8' : '#d97706';
       ctx.fillRect(
-        (-br.width * PX_PER_METER) / 2,
-        (-br.length * PX_PER_METER) / 2,
-        Math.max(2.5, br.width * PX_PER_METER),
-        Math.max(4, br.length * PX_PER_METER)
+        (-br.width * dims.pxPerM) / 2,
+        (-br.length * dims.pxPerM) / 2,
+        Math.max(2.5, br.width * dims.pxPerM),
+        Math.max(4, br.length * dims.pxPerM)
       );
       ctx.restore();
     });
 
     getMapRamps(mapId).forEach((rmp) => {
-      const rx = (rmp.x + MAP_WORLD_HALF) * PX_PER_METER;
-      const rz = (rmp.z + MAP_WORLD_HALF) * PX_PER_METER;
-      ctx.fillStyle = isCity ? '#facc15' : isCanyon ? '#ef4444' : '#fb923c';
+      const rx = (rmp.x + dims.halfX) * dims.pxPerM;
+      const rz = (rmp.z + dims.halfZ) * dims.pxPerM;
+      ctx.fillStyle = isCity || isGrand ? '#facc15' : isCanyon ? '#ef4444' : '#fb923c';
       ctx.beginPath();
       ctx.arc(rx, rz, 2.3, 0, Math.PI * 2);
       ctx.fill();
@@ -148,12 +197,13 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const dims = getRadarDims(mapId);
     const w = canvas.width;
     const h = canvas.height;
     const cx = w / 2;
     const cy = h / 2;
     const radius = cx - 4;
-    const screenPxPerMeter = radius / RADAR_VIEW_RADIUS_M;
+    const screenPxPerMeter = radius / dims.viewRadiusM;
 
     ctx.clearRect(0, 0, w, h);
 
@@ -165,9 +215,9 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     ctx.fillStyle = '#182b20';
     ctx.fillRect(0, 0, w, h);
 
-    const truckMapX = (truckX + MAP_WORLD_HALF) * PX_PER_METER;
-    const truckMapZ = (truckZ + MAP_WORLD_HALF) * PX_PER_METER;
-    const bmpScale = screenPxPerMeter / PX_PER_METER;
+    const truckMapX = (truckX + dims.halfX) * dims.pxPerM;
+    const truckMapZ = (truckZ + dims.halfZ) * dims.pxPerM;
+    const bmpScale = screenPxPerMeter / dims.pxPerM;
 
     ctx.save();
     ctx.translate(cx, cy);

@@ -4,7 +4,20 @@ import type { ProceduralTextureSet } from './textures';
 
 export const WORLD_RADIUS = 620;
 export const TERRAIN_SIZE = 1680;
+export const GRAND_HALF_X = 960;
+export const GRAND_HALF_Z = 720;
 export const WATER_LEVEL = -0.45;
+
+export type MapBounds =
+  | { shape: 'circle'; radius: number }
+  | { shape: 'rect'; halfX: number; halfZ: number };
+
+export function getMapBounds(mapId: MapId = activeMapId): MapBounds {
+  if (mapId === 'grand') {
+    return { shape: 'rect', halfX: GRAND_HALF_X, halfZ: GRAND_HALF_Z };
+  }
+  return { shape: 'circle', radius: WORLD_RADIUS };
+}
 
 function timberlandCreekZ(x: number): number {
   return -88 + Math.sin(x * 0.014) * 32 + Math.cos(x * 0.028) * 11;
@@ -28,6 +41,30 @@ export function cityRiverZ(x: number): number {
 
 function cityRiverSlope(x: number): number {
   return 0.0085 * 32 * Math.cos(x * 0.0085);
+}
+
+export function grandRiverZ(x: number): number {
+  return 165 + Math.sin(x * 0.0052) * 34;
+}
+
+function grandRiverSlope(x: number): number {
+  return 0.0052 * 34 * Math.cos(x * 0.0052);
+}
+
+export function getGrandBiomeWeights(x: number, z: number): {
+  wood: number;
+  desert: number;
+  city: number;
+  ice: number;
+} {
+  const east = smoothstep(-95, 95, x);
+  const south = smoothstep(-95, 95, z);
+  return {
+    wood: (1 - east) * (1 - south),
+    desert: east * (1 - south),
+    city: (1 - east) * south,
+    ice: east * south,
+  };
 }
 
 function makeRiverBridge(
@@ -171,6 +208,53 @@ export const CITY_ZONE_LABELS: ZoneLabel[] = [
   { name: 'North Beltway', x: 0, z: -440 },
 ];
 
+export const GRAND_RAMPS: RampSpec[] = [
+  // Central Crossroads launches into all 4 biomes
+  { x: 0, z: -64, yaw: Math.PI, width: 10.0, length: 15, height: 3.3 },
+  { x: -72, z: 0, yaw: -Math.PI / 2, width: 9.5, length: 15, height: 3.2 },
+  { x: 72, z: 0, yaw: Math.PI / 2, width: 9.5, length: 15, height: 3.2 },
+  // Northwest: Timberland Woods
+  { x: -240, z: -180, yaw: -0.65, width: 9.5, length: 15, height: 3.6 },
+  { x: -460, z: -140, yaw: 0.4, width: 9.5, length: 15, height: 3.7 },
+  { x: -660, z: -320, yaw: 0, width: 10.0, length: 16, height: 3.9 },
+  { x: -340, z: -480, yaw: Math.PI / 2, width: 9.5, length: 15, height: 3.6 },
+  // Northeast: Red Rock Desert
+  { x: 240, z: -175, yaw: 0.72, width: 10.0, length: 16, height: 3.8 },
+  { x: 460, z: -160, yaw: -0.45, width: 10.0, length: 16, height: 4.0 },
+  { x: 660, z: -310, yaw: Math.PI, width: 10.0, length: 16, height: 4.1 },
+  { x: 340, z: -480, yaw: -Math.PI / 2, width: 9.8, length: 16, height: 3.9 },
+  // Southwest: Metro City
+  { x: -280, z: 320, yaw: Math.PI / 2, width: 9.5, length: 15, height: 3.5 },
+  { x: -420, z: 480, yaw: -Math.PI / 2, width: 10.0, length: 16, height: 3.8 },
+  { x: -660, z: 360, yaw: 0, width: 9.5, length: 15, height: 3.6 },
+  // Southeast: Frost Glacier
+  { x: 240, z: 310, yaw: 0.55, width: 9.8, length: 15, height: 3.7 },
+  { x: 660, z: 320, yaw: Math.PI, width: 10.0, length: 16, height: 4.0 },
+  { x: 380, z: 480, yaw: Math.PI / 2, width: 10.0, length: 16, height: 3.9 },
+  { x: 780, z: 180, yaw: 0.15, width: 9.5, length: 15, height: 3.6 },
+];
+
+export const GRAND_BRIDGES: BridgeSpec[] = [
+  makeRiverBridge(-660, 12.5, 38, 1.05, grandRiverZ, grandRiverSlope),
+  makeRiverBridge(-360, 12.5, 38, 1.05, grandRiverZ, grandRiverSlope),
+  makeRiverBridge(0, 14.0, 38, 1.05, grandRiverZ, grandRiverSlope),
+  makeRiverBridge(360, 12.5, 38, 1.05, grandRiverZ, grandRiverSlope),
+  makeRiverBridge(660, 12.5, 38, 1.05, grandRiverZ, grandRiverSlope),
+];
+
+export const GRAND_ZONE_LABELS: ZoneLabel[] = [
+  { name: 'Central Crossroads', x: 0, z: 16 },
+  { name: 'Timberland Woods', x: -340, z: -260 },
+  { name: 'Lookout Cabin', x: -560, z: -410 },
+  { name: 'Red Rock Desert', x: 360, z: -260 },
+  { name: 'Sunstone Arch', x: 560, z: -400 },
+  { name: 'Metro City', x: -350, z: 340 },
+  { name: 'Skyline Spire', x: -560, z: 360 },
+  { name: 'Frost Glacier', x: 360, z: 340 },
+  { name: 'Aurora Citadel', x: 560, z: 380 },
+  { name: 'Grand Canal', x: 0, z: 165 },
+];
+
 // Active map pointer so pure terrain physics helpers remain fast and ergonomic
 let activeMapId: MapId = 'timberland';
 
@@ -183,18 +267,21 @@ export function getActiveTerrainMap(): MapId {
 }
 
 export function getMapRamps(mapId: MapId = activeMapId): RampSpec[] {
+  if (mapId === 'grand') return GRAND_RAMPS;
   if (mapId === 'canyon') return CANYON_RAMPS;
   if (mapId === 'city') return CITY_RAMPS;
   return TIMBERLAND_RAMPS;
 }
 
 export function getMapBridges(mapId: MapId = activeMapId): BridgeSpec[] {
+  if (mapId === 'grand') return GRAND_BRIDGES;
   if (mapId === 'canyon') return CANYON_BRIDGES;
   if (mapId === 'city') return CITY_BRIDGES;
   return TIMBERLAND_BRIDGES;
 }
 
 export function getMapZoneLabels(mapId: MapId = activeMapId): ZoneLabel[] {
+  if (mapId === 'grand') return GRAND_ZONE_LABELS;
   if (mapId === 'canyon') return CANYON_ZONE_LABELS;
   if (mapId === 'city') return CITY_ZONE_LABELS;
   return TIMBERLAND_ZONE_LABELS;
@@ -213,6 +300,14 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
  * Computes signed distance to the winding creek / canyon oasis wash / metro river.
  */
 export function creekSignedDistance(x: number, z: number, mapId: MapId = activeMapId): number {
+  if (mapId === 'grand') {
+    const dRiver = Math.abs(z - grandRiverZ(x));
+    const woodPond = Math.hypot(x + 340, z + 210) - 28;
+    const desertOasis = Math.hypot(x - 360, z + 210) - 28;
+    const iceLagoon = Math.hypot(x - 420, z - 360) - 34;
+    return Math.min(dRiver, woodPond + 6, desertOasis + 6, iceLagoon + 6);
+  }
+
   if (mapId === 'city') {
     const curveZ = cityRiverZ(x);
     const dRiver = Math.abs(z - curveZ);
@@ -254,9 +349,38 @@ export function cityRoadDistance(x: number, z: number): number {
 }
 
 /**
- * Returns 0..1 indicating proximity to dirt exploration loop trails or city asphalt avenues.
+ * Helper: nearest distance to Grand Frontier highways, rectangular beltway & city district grid.
+ */
+export function grandRoadDistance(x: number, z: number): number {
+  const dEW = Math.abs(z);
+  const dNS = Math.abs(x);
+  const bx = Math.abs(x) - 660;
+  const bz = Math.abs(z) - 480;
+  const dBelt =
+    Math.abs(x) <= 672 && Math.abs(z) <= 492
+      ? Math.min(Math.abs(bx), Math.abs(bz))
+      : Math.hypot(Math.max(0, bx), Math.max(0, bz));
+
+  let dCity = 999;
+  if (x < -10 && z > 10 && x > -840 && z < 660) {
+    const gx = Math.abs(((x + 70) % 140 + 140) % 140 - 70);
+    const gz = Math.abs(((z + 70) % 140 + 140) % 140 - 70);
+    dCity = Math.min(gx, gz);
+  }
+  return Math.min(dEW, dNS, dBelt, dCity);
+}
+
+/**
+ * Returns 0..1 indicating proximity to dirt exploration loop trails or paved avenues.
  */
 export function trailFactorAt(x: number, z: number, mapId: MapId = activeMapId): number {
+  if (mapId === 'grand') {
+    const plaza = Math.max(0, 1 - smoothstep(38, 56, Math.hypot(x, z)));
+    const dRoad = grandRoadDistance(x, z);
+    const road = 1 - smoothstep(10.0, 15.0, dRoad);
+    return Math.max(plaza, road);
+  }
+
   if (mapId === 'city') {
     // Keep Central Plaza spawn clean as wide paved square
     const plaza = Math.max(0, 1 - smoothstep(32, 48, Math.hypot(x, z)));
@@ -332,6 +456,57 @@ function mesaHeight(x: number, z: number, cx: number, cz: number, radius: number
  * Pure analytical terrain heightfield for all three maps.
  */
 export function groundHeightAt(x: number, z: number, mapId: MapId = activeMapId): number {
+  if (mapId === 'grand') {
+    const w = getGrandBiomeWeights(x, z);
+    const spawnFlatten = smoothstep(28, 72, Math.hypot(x, z));
+    // Flatten main cross highways slightly so high-speed driving between biomes feels great
+    const dHighway = Math.min(Math.abs(x), Math.abs(z));
+    const hwyFlatten = smoothstep(14, 34, dHighway);
+    const flatMask = Math.min(spawnFlatten, 0.3 + 0.7 * hwyFlatten);
+
+    // Wood (NW) rolling hills + Lookout ridge
+    const woodH =
+      (Math.sin(x * 0.014) * Math.cos(z * 0.013) * 4.8 +
+        Math.sin(x * 0.032 + 0.7) * Math.sin(z * 0.03) * 2.2) +
+      Math.max(0, 1 - smoothstep(20, 110, Math.hypot(x + 560, z + 410))) * 16.5;
+
+    // Desert (NE) dunes + stepped mesas
+    const desertH =
+      (Math.sin(x * 0.02 + Math.cos(z * 0.014)) * 3.8 +
+        Math.cos(z * 0.024) * 2.4) +
+      mesaHeight(x, z, 560, -400, 95, 18.0) +
+      mesaHeight(x, z, 770, -240, 82, 22.0);
+
+    // City (SW) flat paved district
+    const cityH = 0.0;
+
+    // Ice (SE) smooth undulating snow drifts + glacial peaks
+    const iceH =
+      (Math.sin(x * 0.016 + 0.4) * Math.cos(z * 0.017) * 3.6 +
+        Math.cos((x + z) * 0.012) * 2.6) +
+      Math.max(0, 1 - smoothstep(24, 120, Math.hypot(x - 760, z - 460))) * 22.0 +
+      Math.max(0, 1 - smoothstep(20, 95, Math.hypot(x - 560, z - 380))) * 12.0;
+
+    let h = 0.35 + (woodH * w.wood + desertH * w.desert + cityH * w.city + iceH * w.ice) * flatMask;
+
+    // Rectangular outer ridge rim framing the entire 1920m × 1440m map
+    const boxT = Math.max(Math.abs(x) / GRAND_HALF_X, Math.abs(z) / GRAND_HALF_Z);
+    const rimT = smoothstep(0.95, 1.2, boxT);
+    const rimWave = 0.8 + 0.2 * Math.sin(x * 0.011 + z * 0.009) + 0.14 * Math.cos(x * 0.023 - z * 0.017);
+    h += rimT * rimT * 84 * rimWave;
+
+    h = Math.max(0.28, h);
+
+    // Carve Grand Canal river + Wood pond + Desert oasis + Ice glacial lagoon
+    const riverD = creekSignedDistance(x, z, 'grand');
+    const riverCarve = 1 - smoothstep(8.5, 22.0, riverD);
+    if (riverCarve > 0) {
+      h = THREE.MathUtils.lerp(h, -1.35, riverCarve);
+    }
+
+    return h;
+  }
+
   if (mapId === 'city') {
     const r = Math.hypot(x, z);
     // Flat urban street basin for crisp driving & skyline layout
@@ -622,6 +797,19 @@ export function surfaceHeightAt(
 }
 
 export function getZoneNameAt(x: number, z: number, mapId: MapId = activeMapId): string {
+  if (mapId === 'grand') {
+    if (groundHeightAt(x, z, 'grand') < WATER_LEVEL + 0.08) return 'Grand Canal';
+    if (Math.hypot(x, z) < 58) return 'Central Crossroads';
+    if (Math.hypot(x + 560, z + 410) < 92) return 'Lookout Cabin';
+    if (Math.hypot(x - 560, z + 400) < 92) return 'Sunstone Arch';
+    if (Math.hypot(x + 560, z - 360) < 92) return 'Skyline Spire';
+    if (Math.hypot(x - 560, z - 380) < 92) return 'Aurora Citadel';
+    if (x < 0 && z < 0) return 'Timberland Woods';
+    if (x >= 0 && z < 0) return 'Red Rock Desert';
+    if (x < 0 && z >= 0) return 'Metro City';
+    return 'Frost Glacier';
+  }
+
   if (mapId === 'city') {
     if (groundHeightAt(x, z, 'city') < WATER_LEVEL + 0.08) return 'Harbor River';
     if (Math.hypot(x, z + 180) < 58) return 'Skyline Spire';
@@ -676,14 +864,22 @@ export function createTerrainAndWater(
   const group = new THREE.Group();
   const isCanyon = mapId === 'canyon';
   const isCity = mapId === 'city';
+  const isGrand = mapId === 'grand';
 
-  const segments = 280;
-  const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, segments, segments);
+  const planeW = isGrand ? GRAND_HALF_X * 2 + 440 : TERRAIN_SIZE;
+  const planeH = isGrand ? GRAND_HALF_Z * 2 + 440 : TERRAIN_SIZE;
+  const segX = isGrand ? 280 : 280;
+  const segZ = isGrand ? 224 : 280;
+  const geo = new THREE.PlaneGeometry(planeW, planeH, segX, segZ);
   geo.rotateX(-Math.PI / 2);
 
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const tmpColor = new THREE.Color();
+  const cWoodBlend = new THREE.Color();
+  const cDesertBlend = new THREE.Color();
+  const cCityBlend = new THREE.Color();
+  const cIceBlend = new THREE.Color();
 
   // Forest palette
   const cMeadow = new THREE.Color('#4c8c42');
@@ -711,6 +907,11 @@ export function createTerrainAndWater(
   const cCityHill = new THREE.Color('#4c6b53');
   const cCityRock = new THREE.Color('#64748b');
 
+  // Ice palette: crisp snowfields, glacial cyan, frost slate
+  const cFrostWhite = new THREE.Color('#eef6ff');
+  const cGlacierBlue = new THREE.Color('#9bd7f2');
+  const cIceCliff = new THREE.Color('#6486a3');
+
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
@@ -721,7 +922,63 @@ export function createTerrainAndWater(
     const creekD = creekSignedDistance(x, z, mapId);
     const r = Math.hypot(x, z);
 
-    if (isCity) {
+    if (isGrand) {
+      const w = getGrandBiomeWeights(x, z);
+      // Wood color
+      const fPatch = 0.5 + 0.5 * Math.sin(x * 0.025) * Math.cos(z * 0.025);
+      cWoodBlend.copy(cMeadow).lerp(cPineFloor, fPatch * 0.7);
+      if (h > 13.5) cWoodBlend.lerp(cRock, smoothstep(13.5, 28, h) * 0.85);
+      // Desert color
+      const dPatch = 0.5 + 0.5 * Math.sin(x * 0.02 + z * 0.014);
+      cDesertBlend.copy(cDesertSand).lerp(cWarmDune, dPatch * 0.65);
+      if (h > 9.0) {
+        const strataWave = Math.sin(h * 0.9) * 0.5 + 0.5;
+        const band = strataWave < 0.45 ? cStrataRed : strataWave < 0.8 ? cStrataTerracotta : cStrataCream;
+        cDesertBlend.lerp(band, smoothstep(9.0, 16.0, h) * 0.9);
+      }
+      // City color
+      const tile = 0.5 + 0.5 * Math.sin(x * 0.07) * Math.cos(z * 0.07);
+      cCityBlend.copy(cSidewalk).lerp(cBlockConcrete, tile * 0.45);
+      // Ice color
+      const iPatch = 0.5 + 0.5 * Math.sin(x * 0.022 - z * 0.018);
+      cIceBlend.copy(cFrostWhite).lerp(cGlacierBlue, iPatch * 0.48);
+      if (h > 15.0) cIceBlend.lerp(cIceCliff, smoothstep(15.0, 32.0, h) * 0.7);
+
+      // Weighted smooth blend across all 4 quadrants
+      tmpColor.setRGB(
+        cWoodBlend.r * w.wood + cDesertBlend.r * w.desert + cCityBlend.r * w.city + cIceBlend.r * w.ice,
+        cWoodBlend.g * w.wood + cDesertBlend.g * w.desert + cCityBlend.g * w.city + cIceBlend.g * w.ice,
+        cWoodBlend.b * w.wood + cDesertBlend.b * w.desert + cCityBlend.b * w.city + cIceBlend.b * w.ice
+      );
+
+      // Highway / City Avenue / Central Crossroads asphalt overlay
+      if (trail > 0.02) {
+        const roadCol = w.desert > 0.65 ? cCanyonTrack : w.wood > 0.65 ? cDirtTrail : cAsphalt;
+        tmpColor.lerp(roadCol, trail * 0.9);
+        const dHwy = Math.min(Math.abs(x), Math.abs(z));
+        if (dHwy < 0.85 && r > 46) {
+          const dash = Math.sin((Math.abs(x) < Math.abs(z) ? z : x) * 0.42) > 0.25 ? 0.55 : 0;
+          if (dash > 0) tmpColor.lerp(cLaneDash, dash);
+        }
+      }
+
+      if (h < WATER_LEVEL + 0.7) {
+        const bankT = 1 - smoothstep(WATER_LEVEL - 0.35, WATER_LEVEL + 0.7, h);
+        const bankCol = w.ice > 0.5 ? cGlacierBlue : w.city > 0.5 ? cCityRock : cSand;
+        tmpColor.lerp(bankCol, bankT * 0.72);
+      }
+
+      const micro = Math.sin(x * 0.2) * Math.cos(z * 0.2) * 0.022;
+      colors[i * 3] = Math.min(1, Math.max(0, tmpColor.r + micro));
+      colors[i * 3 + 1] = Math.min(1, Math.max(0, tmpColor.g + micro));
+      colors[i * 3 + 2] = Math.min(1, Math.max(0, tmpColor.b + micro));
+
+      if (creekD < 9 && h < WATER_LEVEL) {
+        colors[i * 3] *= 0.78;
+        colors[i * 3 + 1] *= 0.84;
+        colors[i * 3 + 2] *= 0.92;
+      }
+    } else if (isCity) {
       const parkDist = Math.hypot(x + 225, z + 145);
       const parkT = 1 - smoothstep(56, 78, parkDist);
       const waterfrontGrass = creekD < 34 ? 1 - smoothstep(14, 34, creekD) : 0;
@@ -831,13 +1088,13 @@ export function createTerrainAndWater(
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
-  textures.terrainDetailMap.repeat.set(108, 108);
+  textures.terrainDetailMap.repeat.set(isGrand ? 148 : 108, isGrand ? 116 : 108);
 
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: textures.terrainDetailMap,
-    roughness: isCity ? 0.88 : isCanyon ? 0.95 : 0.92,
-    metalness: isCity ? 0.05 : 0.02,
+    roughness: isCity ? 0.88 : isCanyon ? 0.95 : isGrand ? 0.88 : 0.92,
+    metalness: isCity || isGrand ? 0.04 : 0.02,
   });
 
   const terrainMesh = new THREE.Mesh(geo, terrainMat);
@@ -845,10 +1102,10 @@ export function createTerrainAndWater(
   group.add(terrainMesh);
 
   // Shimmering creek / turquoise oasis lagoon / urban harbor river plane
-  const waterGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, 112, 112);
+  const waterGeo = new THREE.PlaneGeometry(planeW, planeH, isGrand ? 128 : 112, isGrand ? 96 : 112);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.MeshPhysicalMaterial({
-    color: isCity ? 0x2b95c4 : isCanyon ? 0x2dd4bf : 0x52c2e0,
+    color: isGrand ? 0x38b6d8 : isCity ? 0x2b95c4 : isCanyon ? 0x2dd4bf : 0x52c2e0,
     map: textures.waterRippleMap,
     roughness: 0.16,
     metalness: 0.06,
@@ -863,17 +1120,18 @@ export function createTerrainAndWater(
   waterMesh.receiveShadow = true;
   group.add(waterMesh);
 
-  // Stunt ramps & bridges (concrete/steel for city, timber for forest/canyon)
+  // Stunt ramps & bridges (steel/concrete for city & grand, timber for forest/canyon)
+  const useSteel = isCity || isGrand;
   const woodMat = new THREE.MeshStandardMaterial({
-    map: isCity ? undefined : textures.woodPlankMap,
-    color: isCity ? 0x64748b : isCanyon ? 0xc27b48 : 0xd4a373,
-    roughness: isCity ? 0.62 : 0.78,
-    metalness: isCity ? 0.22 : 0.05,
+    map: useSteel ? undefined : textures.woodPlankMap,
+    color: useSteel ? 0x64748b : isCanyon ? 0xc27b48 : 0xd4a373,
+    roughness: useSteel ? 0.62 : 0.78,
+    metalness: useSteel ? 0.22 : 0.05,
   });
   const braceMat = new THREE.MeshStandardMaterial({
-    color: isCity ? 0x334155 : isCanyon ? 0x6b3520 : 0x5c3d28,
-    roughness: isCity ? 0.45 : 0.88,
-    metalness: isCity ? 0.55 : 0.04,
+    color: useSteel ? 0x334155 : isCanyon ? 0x6b3520 : 0x5c3d28,
+    roughness: useSteel ? 0.45 : 0.88,
+    metalness: useSteel ? 0.55 : 0.04,
   });
   const stripeMat = new THREE.MeshStandardMaterial({
     color: isCity ? 0xfacc15 : isCanyon ? 0xef4444 : 0xf59e0b,

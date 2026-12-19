@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import {
+  GRAND_HALF_X,
+  GRAND_HALF_Z,
   WATER_LEVEL,
   WORLD_RADIUS,
   creekSignedDistance,
+  getMapBounds,
   getMapBridges,
   getMapRamps,
+  grandRoadDistance,
   groundHeightAt,
   surfaceHeightAt,
   trailFactorAt,
@@ -93,8 +97,13 @@ function mulberry32(seed: number): () => number {
 }
 
 function isNearFeature(x: number, z: number, mapId: MapId): boolean {
-  if (Math.hypot(x, z) < (mapId === 'city' ? 42 : 30)) return true;
-  if (mapId === 'city') {
+  if (Math.hypot(x, z) < (mapId === 'grand' ? 60 : mapId === 'city' ? 42 : 30)) return true;
+  if (mapId === 'grand') {
+    if (Math.hypot(x + 560, z + 410) < 34) return true; // Lookout Cabin (Wood NW)
+    if (Math.hypot(x - 560, z + 400) < 38) return true; // Sunstone Arch (Desert NE)
+    if (Math.hypot(x + 560, z - 360) < 40) return true; // Skyline Spire (City SW)
+    if (Math.hypot(x - 560, z - 380) < 42) return true; // Aurora Citadel (Ice SE)
+  } else if (mapId === 'city') {
     if (Math.hypot(x, z + 180) < 34) return true; // Skyline Spire landmark
   } else if (mapId === 'canyon') {
     if (Math.hypot(x + 145, z + 145) < 24) return true; // Mesa Outpost
@@ -118,6 +127,7 @@ export function createWorldProps(
 ): WorldPropsRig {
   const isCanyon = mapId === 'canyon';
   const isCity = mapId === 'city';
+  const isGrand = mapId === 'grand';
   const group = new THREE.Group();
   const obstacles: ObstacleCircle[] = [];
   const geometries: THREE.BufferGeometry[] = [];
@@ -125,6 +135,7 @@ export function createWorldProps(
   let windmillBladePivot: THREE.Group | null = null;
   let cityBuildingMat: THREE.MeshStandardMaterial | null = null;
   let cityLampHeadMat: THREE.MeshStandardMaterial | null = null;
+  let auroraRingMat: THREE.MeshStandardMaterial | null = null;
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -135,11 +146,661 @@ export function createWorldProps(
     return m;
   };
 
-  const rand = mulberry32(isCity ? 20260909 : isCanyon ? 20260704 : 20261114);
+  const rand = mulberry32(isGrand ? 20261219 : isCity ? 20260909 : isCanyon ? 20260704 : 20261114);
   const dummy = new THREE.Object3D();
   const colorTmp = new THREE.Color();
 
-  if (isCity) {
+  if (isGrand) {
+    // =========================================================================
+    // GRAND FRONTIER (1920m × 1440m rectangular, 4 distinct biomes!)
+    // NW (x<0, z<0): Timberland Woods
+    // NE (x>=0, z<0): Red Rock Desert
+    // SW (x<0, z>=0): Metro City
+    // SE (x>=0, z>=0): Frost Glacier (Ice)
+    // =========================================================================
+
+    // --- Shared materials/geometries across biomes ---
+    const isGrandBlocked = (px: number, pz: number, minPad = 0): boolean => {
+      if (Math.abs(px) > GRAND_HALF_X - 42 || Math.abs(pz) > GRAND_HALF_Z - 42) return true;
+      if (isNearFeature(px, pz, 'grand')) return true;
+      if (grandRoadDistance(px, pz) < 20 + minPad) return true;
+      if (creekSignedDistance(px, pz, 'grand') < 22 + minPad) return true;
+      const gh = groundHeightAt(px, pz, 'grand');
+      if (gh < WATER_LEVEL + 0.5 || gh > 38) return true;
+      return false;
+    };
+
+    // -------------------------------------------------------------------------
+    // A. WOOD (NW): Multi-tier Pines, Birches, Mossy Boulders, Lookout Cabin
+    // -------------------------------------------------------------------------
+    const WOOD_PINES = 560;
+    const pTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.44, 3.6, 7));
+    pTrunkGeo.translate(0, 1.8, 0);
+    const pTier1Geo = trackGeo(new THREE.ConeGeometry(2.8, 5.2, 7));
+    pTier1Geo.translate(0, 4.9, 0);
+    const pTier2Geo = trackGeo(new THREE.ConeGeometry(2.1, 4.4, 7));
+    pTier2Geo.translate(0, 7.8, 0);
+    const pTier3Geo = trackGeo(new THREE.ConeGeometry(1.35, 3.6, 7));
+    pTier3Geo.translate(0, 10.4, 0);
+
+    const pineTrunkMat = trackMat(
+      new THREE.MeshStandardMaterial({ map: textures.barkMap, color: 0x5c3e2a, roughness: 0.94 })
+    );
+    const pineLeafMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86 })
+    );
+
+    const wPineTrunks = new THREE.InstancedMesh(pTrunkGeo, pineTrunkMat, WOOD_PINES);
+    const wPineT1 = new THREE.InstancedMesh(pTier1Geo, pineLeafMat, WOOD_PINES);
+    const wPineT2 = new THREE.InstancedMesh(pTier2Geo, pineLeafMat, WOOD_PINES);
+    const wPineT3 = new THREE.InstancedMesh(pTier3Geo, pineLeafMat, WOOD_PINES);
+    wPineTrunks.castShadow = true;
+    wPineT1.castShadow = true;
+    wPineT2.castShadow = true;
+
+    let placedWPines = 0;
+    const pineShades = [0x2d6a3e, 0x357a46, 0x245932, 0x3f8a4e];
+    for (let attempt = 0; attempt < 3200 && placedWPines < WOOD_PINES; attempt++) {
+      const px = -40 - rand() * (GRAND_HALF_X - 95);
+      const pz = -40 - rand() * (GRAND_HALF_Z - 95);
+      if (isGrandBlocked(px, pz, 1.5)) continue;
+      if (obstacles.some((o) => Math.hypot(px - o.x, pz - o.z) < o.radius + 6.5)) continue;
+      const py = groundHeightAt(px, pz, 'grand');
+      const sc = 0.82 + rand() * 0.72;
+      dummy.position.set(px, py - 0.15, pz);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      wPineTrunks.setMatrixAt(placedWPines, dummy.matrix);
+      wPineT1.setMatrixAt(placedWPines, dummy.matrix);
+      wPineT2.setMatrixAt(placedWPines, dummy.matrix);
+      wPineT3.setMatrixAt(placedWPines, dummy.matrix);
+      colorTmp.setHex(pineShades[placedWPines % pineShades.length]);
+      wPineT1.setColorAt(placedWPines, colorTmp);
+      wPineT2.setColorAt(placedWPines, colorTmp);
+      wPineT3.setColorAt(placedWPines, colorTmp);
+      if (placedWPines < 260) {
+        obstacles.push({ x: px, z: pz, radius: 0.75 * sc, topY: py + 11 * sc });
+      }
+      placedWPines++;
+    }
+    [wPineTrunks, wPineT1, wPineT2, wPineT3].forEach((m) => {
+      m.count = placedWPines;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+      group.add(m);
+    });
+
+    // Birch trees near Wood pond & roads
+    const BIRCH_COUNT = 120;
+    const bTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.28, 4.4, 6));
+    bTrunkGeo.translate(0, 2.2, 0);
+    const bCrownGeo = trackGeo(new THREE.IcosahedronGeometry(1.9, 1));
+    bCrownGeo.translate(0, 5.2, 0);
+    const bTrunkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6e0d4, roughness: 0.85 }));
+    const bCrownMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }));
+    const birchTrunks = new THREE.InstancedMesh(bTrunkGeo, bTrunkMat, BIRCH_COUNT);
+    const birchCrowns = new THREE.InstancedMesh(bCrownGeo, bCrownMat, BIRCH_COUNT);
+    birchCrowns.castShadow = true;
+    let placedBirch = 0;
+    const birchShades = [0xcad65c, 0xdcb842, 0x8cc654];
+    for (let attempt = 0; attempt < 900 && placedBirch < BIRCH_COUNT; attempt++) {
+      const px = -45 - rand() * (GRAND_HALF_X - 110);
+      const pz = -45 - rand() * (GRAND_HALF_Z - 110);
+      if (isGrandBlocked(px, pz, 0)) continue;
+      const py = groundHeightAt(px, pz, 'grand');
+      const sc = 0.85 + rand() * 0.55;
+      dummy.position.set(px, py - 0.1, pz);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      birchTrunks.setMatrixAt(placedBirch, dummy.matrix);
+      birchCrowns.setMatrixAt(placedBirch, dummy.matrix);
+      colorTmp.setHex(birchShades[placedBirch % birchShades.length]);
+      birchCrowns.setColorAt(placedBirch, colorTmp);
+      placedBirch++;
+    }
+    [birchTrunks, birchCrowns].forEach((m) => {
+      m.count = placedBirch;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+      group.add(m);
+    });
+
+    // Lookout Cabin Landmark at (-560, -410)
+    const cabinX = -560;
+    const cabinZ = -410;
+    const cabinY = groundHeightAt(cabinX, cabinZ, 'grand');
+    const cabinGroup = new THREE.Group();
+    cabinGroup.position.set(cabinX, cabinY - 0.2, cabinZ);
+    cabinGroup.rotation.y = 0.65;
+    const cabinBody = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(9.6, 5.4, 7.6)),
+      trackMat(new THREE.MeshStandardMaterial({ map: textures.woodPlankMap, color: 0xa06438, roughness: 0.85 }))
+    );
+    cabinBody.position.y = 2.7;
+    cabinBody.castShadow = true;
+    cabinBody.receiveShadow = true;
+    cabinGroup.add(cabinBody);
+    const cabinRoof = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(7.8, 3.8, 4)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x3b4d3e, roughness: 0.8 }))
+    );
+    cabinRoof.position.y = 7.1;
+    cabinRoof.rotation.y = Math.PI / 4;
+    cabinRoof.castShadow = true;
+    cabinGroup.add(cabinRoof);
+    const cabinWinMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xfff0b3, emissive: 0xf59e0b, emissiveIntensity: 0.95 })
+    );
+    const cWin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 1.5, 0.2)), cabinWinMat);
+    cWin.position.set(0, 3.1, 3.85);
+    cabinGroup.add(cWin);
+    const tower = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.1, 1.4, 14, 6)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4528, roughness: 0.9 }))
+    );
+    tower.position.set(7.5, 7, -4.5);
+    tower.castShadow = true;
+    cabinGroup.add(tower);
+    obstacles.push({ x: cabinX, z: cabinZ, radius: 6.2, topY: cabinY + 9 });
+    group.add(cabinGroup);
+
+    // -------------------------------------------------------------------------
+    // B. DESERT (NE): Saguaro Cacti, Oasis Date Palms, Sandstone Sunstone Arch
+    // -------------------------------------------------------------------------
+    const CACTI_COUNT = 280;
+    const cTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.5, 5.4, 7));
+    cTrunkGeo.translate(0, 2.7, 0);
+    const cArmGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.34, 2.2, 6));
+    cArmGeo.translate(0, 1.1, 0);
+    const cactusMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }));
+    const gCactiT = new THREE.InstancedMesh(cTrunkGeo, cactusMat, CACTI_COUNT);
+    const gCactiA1 = new THREE.InstancedMesh(cArmGeo, cactusMat, CACTI_COUNT);
+    const gCactiA2 = new THREE.InstancedMesh(cArmGeo, cactusMat, CACTI_COUNT);
+    gCactiT.castShadow = true;
+    let placedCacti = 0;
+    const cShades = [0x4c7c44, 0x3e6b3a, 0x5c8b49];
+    for (let attempt = 0; attempt < 2200 && placedCacti < CACTI_COUNT; attempt++) {
+      const px = 45 + rand() * (GRAND_HALF_X - 95);
+      const pz = -45 - rand() * (GRAND_HALF_Z - 95);
+      if (isGrandBlocked(px, pz, 1)) continue;
+      if (Math.hypot(px - 360, pz + 210) < 42) continue; // Oasis palm zone
+      const py = groundHeightAt(px, pz, 'grand');
+      const sc = 0.78 + rand() * 0.75;
+      const yaw = rand() * Math.PI * 2;
+      dummy.position.set(px, py - 0.1, pz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      gCactiT.setMatrixAt(placedCacti, dummy.matrix);
+      colorTmp.setHex(cShades[placedCacti % cShades.length]);
+      gCactiT.setColorAt(placedCacti, colorTmp);
+
+      dummy.position.set(px + Math.cos(yaw) * 0.85 * sc, py + 2.3 * sc, pz - Math.sin(yaw) * 0.85 * sc);
+      dummy.rotation.set(0, yaw, -0.35);
+      dummy.scale.setScalar(sc * 0.9);
+      dummy.updateMatrix();
+      gCactiA1.setMatrixAt(placedCacti, dummy.matrix);
+      gCactiA1.setColorAt(placedCacti, colorTmp);
+
+      dummy.position.set(px - Math.cos(yaw) * 0.82 * sc, py + 2.8 * sc, pz + Math.sin(yaw) * 0.82 * sc);
+      dummy.rotation.set(0, yaw, 0.35);
+      dummy.scale.setScalar(sc * 0.75);
+      dummy.updateMatrix();
+      gCactiA2.setMatrixAt(placedCacti, dummy.matrix);
+      gCactiA2.setColorAt(placedCacti, colorTmp);
+
+      if (placedCacti < 140) {
+        obstacles.push({ x: px, z: pz, radius: 0.75 * sc, topY: py + 5.6 * sc });
+      }
+      placedCacti++;
+    }
+    [gCactiT, gCactiA1, gCactiA2].forEach((m) => {
+      m.count = placedCacti;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+      group.add(m);
+    });
+
+    // Oasis Date Palms around (360, -210)
+    const PALM_COUNT = 54;
+    const palmTGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.38, 6.2, 6));
+    palmTGeo.translate(0, 3.1, 0);
+    const palmCGeo = trackGeo(new THREE.ConeGeometry(2.8, 2.2, 7));
+    palmCGeo.translate(0, 6.3, 0);
+    const palmTrunks = new THREE.InstancedMesh(
+      palmTGeo,
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x8f6640, roughness: 0.9 })),
+      PALM_COUNT
+    );
+    const palmCrowns = new THREE.InstancedMesh(
+      palmCGeo,
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x4b8e3e, roughness: 0.78 })),
+      PALM_COUNT
+    );
+    let placedPalms = 0;
+    for (let attempt = 0; attempt < 500 && placedPalms < PALM_COUNT; attempt++) {
+      const ang = rand() * Math.PI * 2;
+      const rad = 28 + rand() * 34;
+      const px = 360 + Math.cos(ang) * rad;
+      const pz = -210 + Math.sin(ang) * rad;
+      const py = groundHeightAt(px, pz, 'grand');
+      if (py < WATER_LEVEL + 0.3) continue;
+      if (grandRoadDistance(px, pz) < 18) continue;
+      const sc = 0.82 + rand() * 0.55;
+      dummy.position.set(px, py - 0.15, pz);
+      dummy.rotation.set((rand() - 0.5) * 0.18, rand() * Math.PI * 2, (rand() - 0.5) * 0.18);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      palmTrunks.setMatrixAt(placedPalms, dummy.matrix);
+      palmCrowns.setMatrixAt(placedPalms, dummy.matrix);
+      placedPalms++;
+    }
+    [palmTrunks, palmCrowns].forEach((m) => {
+      m.count = placedPalms;
+      m.instanceMatrix.needsUpdate = true;
+      m.computeBoundingSphere();
+      group.add(m);
+    });
+
+    // Giant Sunstone Arch Landmark at (560, -400) — drive right through!
+    const archX = 560;
+    const archZ = -400;
+    const archY = groundHeightAt(archX, archZ, 'grand');
+    const archMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xc2633e, roughness: 0.92, metalness: 0.04 })
+    );
+    const archGroup = new THREE.Group();
+    archGroup.position.set(archX, archY - 1, archZ);
+    archGroup.rotation.y = 0.42;
+    const archGeo = trackGeo(new THREE.TorusGeometry(20, 4.6, 10, 26, Math.PI));
+    const archMesh = new THREE.Mesh(archGeo, archMat);
+    archMesh.position.y = 6;
+    archMesh.castShadow = true;
+    archMesh.receiveShadow = true;
+    archGroup.add(archMesh);
+    [-20, 20].forEach((ox) => {
+      const leg = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.8, 6.2, 10, 8)), archMat);
+      leg.position.set(ox, 4, 0);
+      leg.castShadow = true;
+      archGroup.add(leg);
+      const wx = archX + Math.cos(0.42) * ox;
+      const wz = archZ - Math.sin(0.42) * ox;
+      obstacles.push({ x: wx, z: wz, radius: 5.5, topY: archY + 12 });
+    });
+    group.add(archGroup);
+
+    // -------------------------------------------------------------------------
+    // C. CITY (SW): Skyscrapers with glowing windows, Streetlamps, Skyline Spire
+    // -------------------------------------------------------------------------
+    const MAX_G_BLDGS = 120;
+    const bldgGeo = trackGeo(new THREE.BoxGeometry(1, 1, 1));
+    bldgGeo.translate(0, 0.5, 0);
+    const roofGeo = trackGeo(new THREE.BoxGeometry(1.06, 0.9, 1.06));
+    roofGeo.translate(0, 0.45, 0);
+    const spireGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.42, 1, 6));
+    spireGeo.translate(0, 0.5, 0);
+
+    cityBuildingMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: textures.cityWindowMap,
+        emissive: 0xffebb8,
+        emissiveMap: textures.cityWindowEmissiveMap,
+        emissiveIntensity: 0.14,
+        roughness: 0.42,
+        metalness: 0.28,
+      })
+    );
+    const roofCapMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.35 }));
+    const spireMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.78 }));
+
+    const bldgMesh = new THREE.InstancedMesh(bldgGeo, cityBuildingMat, MAX_G_BLDGS);
+    const roofMesh = new THREE.InstancedMesh(roofGeo, roofCapMat, MAX_G_BLDGS);
+    const spireMesh = new THREE.InstancedMesh(spireGeo, spireMat, 48);
+    bldgMesh.castShadow = true;
+    bldgMesh.receiveShadow = true;
+    roofMesh.castShadow = true;
+
+    const cityPalette = [0x9fb8d4, 0xb6c4d4, 0xd9c7ad, 0x7c8ea3, 0xc99c86, 0x7ca2a6, 0x6b7c93];
+    let placedBldgs = 0;
+    let placedSpires = 0;
+
+    // SW City block centers (between avenues spaced every 140m)
+    for (let bx = -770; bx <= -70; bx += 140) {
+      for (let bz = 70; bz <= 630; bz += 140) {
+        if (Math.hypot(bx + 560, bz - 360) < 90) continue; // Keep Skyline Spire block clear
+        if (creekSignedDistance(bx, bz, 'grand') < 54) continue; // Keep Grand Canal banks open
+        const subOffsets: [number, number][] = [
+          [-26, -24],
+          [26, 22],
+        ];
+        if (rand() > 0.35) subOffsets.push([-24, 24]);
+
+        for (let s = 0; s < subOffsets.length; s++) {
+          if (placedBldgs >= MAX_G_BLDGS) break;
+          const cx = bx + subOffsets[s][0];
+          const cz = bz + subOffsets[s][1];
+          if (creekSignedDistance(cx, cz, 'grand') < 38) continue;
+          if (grandRoadDistance(cx, cz) < 28) continue;
+          if (isNearFeature(cx, cz, 'grand')) continue;
+          const cy = groundHeightAt(cx, cz, 'grand');
+          if (cy < WATER_LEVEL + 0.6) continue;
+
+          const bw = 20 + rand() * 14;
+          const bd = 20 + rand() * 14;
+          const distToSpire = Math.hypot(cx + 560, cz - 360);
+          const bh = distToSpire < 260 ? 32 + rand() * 44 : 18 + rand() * 32;
+
+          dummy.position.set(cx, cy - 0.3, cz);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(bw, bh, bd);
+          dummy.updateMatrix();
+          bldgMesh.setMatrixAt(placedBldgs, dummy.matrix);
+          colorTmp.setHex(cityPalette[placedBldgs % cityPalette.length]);
+          bldgMesh.setColorAt(placedBldgs, colorTmp);
+
+          dummy.position.set(cx, cy + bh - 0.35, cz);
+          dummy.scale.set(bw, 1.3, bd);
+          dummy.updateMatrix();
+          roofMesh.setMatrixAt(placedBldgs, dummy.matrix);
+
+          if (bh > 42 && placedSpires < 48) {
+            const sh = 10 + rand() * 16;
+            dummy.position.set(cx, cy + bh + 0.8, cz);
+            dummy.scale.set(2.2, sh, 2.2);
+            dummy.updateMatrix();
+            spireMesh.setMatrixAt(placedSpires, dummy.matrix);
+            placedSpires++;
+          }
+
+          obstacles.push({
+            x: cx,
+            z: cz,
+            radius: Math.max(bw, bd) * 0.52,
+            topY: cy + bh + 1,
+          });
+          placedBldgs++;
+        }
+      }
+    }
+    bldgMesh.count = placedBldgs;
+    roofMesh.count = placedBldgs;
+    spireMesh.count = placedSpires;
+    bldgMesh.instanceMatrix.needsUpdate = true;
+    roofMesh.instanceMatrix.needsUpdate = true;
+    spireMesh.instanceMatrix.needsUpdate = true;
+    if (bldgMesh.instanceColor) bldgMesh.instanceColor.needsUpdate = true;
+    bldgMesh.computeBoundingSphere();
+    roofMesh.computeBoundingSphere();
+    spireMesh.computeBoundingSphere();
+    group.add(bldgMesh, roofMesh, spireMesh);
+
+    // Skyline Spire Landmark at (-560, 360)
+    const spireX = -560;
+    const spireZ = 360;
+    const spireBaseY = groundHeightAt(spireX, spireZ, 'grand');
+    const spireGroup = new THREE.Group();
+    spireGroup.position.set(spireX, spireBaseY - 0.4, spireZ);
+    const podium = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(12, 16, 12, 12)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.45 }))
+    );
+    podium.position.y = 6;
+    podium.castShadow = true;
+    spireGroup.add(podium);
+    const shaft = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(5.6, 10.5, 52, 16)),
+      cityBuildingMat
+    );
+    shaft.position.y = 34;
+    shaft.castShadow = true;
+    spireGroup.add(shaft);
+    const beaconRingMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.5, roughness: 0.15 })
+    );
+    const deckRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(9.2, 1.2, 10, 24)), beaconRingMat);
+    deckRing.rotation.x = Math.PI / 2;
+    deckRing.position.y = 61;
+    spireGroup.add(deckRing);
+    const needle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.2, 1.0, 28, 8)), spireMat);
+    needle.position.y = 76;
+    spireGroup.add(needle);
+    windmillBladePivot = new THREE.Group();
+    windmillBladePivot.position.set(0, 66, 0);
+    const dishBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(14, 0.7, 1.0)), beaconRingMat);
+    dishBar.rotation.x = Math.PI / 2;
+    windmillBladePivot.add(dishBar);
+    spireGroup.add(windmillBladePivot);
+    obstacles.push({ x: spireX, z: spireZ, radius: 13.5, topY: spireBaseY + 90 });
+    group.add(spireGroup);
+
+    // Boulevard Streetlamps along central highways & SW City avenues
+    const MAX_G_LAMPS = 220;
+    const poleGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.2, 7.6, 6));
+    poleGeo.translate(0, 3.8, 0);
+    const lampHeadGeo = trackGeo(new THREE.SphereGeometry(0.48, 8, 6));
+    lampHeadGeo.translate(0, 7.7, 0);
+    const lampPoleMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.65 })
+    );
+    cityLampHeadMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffd166, emissiveIntensity: 0.6, roughness: 0.2 })
+    );
+    const lampPoles = new THREE.InstancedMesh(poleGeo, lampPoleMat, MAX_G_LAMPS);
+    const lampHeads = new THREE.InstancedMesh(lampHeadGeo, cityLampHeadMat, MAX_G_LAMPS);
+    let placedLamps = 0;
+    const tryGLamp = (lx: number, lz: number) => {
+      if (placedLamps >= MAX_G_LAMPS) return;
+      if (Math.abs(lx) > GRAND_HALF_X - 40 || Math.abs(lz) > GRAND_HALF_Z - 40) return;
+      if (Math.hypot(lx, lz) < 58) return;
+      if (creekSignedDistance(lx, lz, 'grand') < 24) return;
+      for (const rmp of getMapRamps('grand')) {
+        if (Math.hypot(lx - rmp.x, lz - rmp.z) < 14) return;
+      }
+      const ly = groundHeightAt(lx, lz, 'grand');
+      if (ly < WATER_LEVEL + 0.5) return;
+      dummy.position.set(lx, ly, lz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      lampPoles.setMatrixAt(placedLamps, dummy.matrix);
+      lampHeads.setMatrixAt(placedLamps, dummy.matrix);
+      placedLamps++;
+    };
+    for (let d = -840; d <= 840; d += 120) {
+      tryGLamp(d, 16);
+      tryGLamp(d, -16);
+    }
+    for (let d = -600; d <= 600; d += 120) {
+      tryGLamp(16, d);
+      tryGLamp(-16, d);
+    }
+    for (let av = -700; av <= -140; av += 140) {
+      for (let d = 70; d <= 630; d += 140) {
+        tryGLamp(av + 16, d);
+        tryGLamp(av - 16, d);
+      }
+    }
+    lampPoles.count = placedLamps;
+    lampHeads.count = placedLamps;
+    lampPoles.instanceMatrix.needsUpdate = true;
+    lampHeads.instanceMatrix.needsUpdate = true;
+    lampPoles.computeBoundingSphere();
+    lampHeads.computeBoundingSphere();
+    group.add(lampPoles, lampHeads);
+
+    // -------------------------------------------------------------------------
+    // D. ICE (SE): Crystal Ice Spires, Frost-Tipped Pines, Aurora Citadel
+    // -------------------------------------------------------------------------
+    const SPIRE_COUNT = 220;
+    const iceSpireGeo = trackGeo(new THREE.ConeGeometry(2.2, 11.5, 6));
+    iceSpireGeo.translate(0, 5.2, 0);
+    const iceSpireMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.16,
+        metalness: 0.18,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.08,
+      })
+    );
+    const iceSpires = new THREE.InstancedMesh(iceSpireGeo, iceSpireMat, SPIRE_COUNT);
+    iceSpires.castShadow = true;
+    iceSpires.receiveShadow = true;
+    let placedIceSpires = 0;
+    const iceShades = [0xbfefff, 0x8ed8f8, 0xdaf6ff, 0x6ec3e8];
+    for (let attempt = 0; attempt < 1800 && placedIceSpires < SPIRE_COUNT; attempt++) {
+      const px = 45 + rand() * (GRAND_HALF_X - 95);
+      const pz = 45 + rand() * (GRAND_HALF_Z - 95);
+      if (isGrandBlocked(px, pz, 1.5)) continue;
+      if (obstacles.some((o) => Math.hypot(px - o.x, pz - o.z) < o.radius + 7)) continue;
+      const py = groundHeightAt(px, pz, 'grand');
+      const scW = 0.75 + rand() * 1.45;
+      const scH = 0.65 + rand() * 1.85;
+      dummy.position.set(px, py - 0.5, pz);
+      dummy.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI * 2, (rand() - 0.5) * 0.25);
+      dummy.scale.set(scW, scH, scW);
+      dummy.updateMatrix();
+      iceSpires.setMatrixAt(placedIceSpires, dummy.matrix);
+      colorTmp.setHex(iceShades[placedIceSpires % iceShades.length]);
+      iceSpires.setColorAt(placedIceSpires, colorTmp);
+      if (placedIceSpires < 130) {
+        obstacles.push({ x: px, z: pz, radius: 1.9 * scW, topY: py + 10 * scH });
+      }
+      placedIceSpires++;
+    }
+    iceSpires.count = placedIceSpires;
+    iceSpires.instanceMatrix.needsUpdate = true;
+    if (iceSpires.instanceColor) iceSpires.instanceColor.needsUpdate = true;
+    iceSpires.computeBoundingSphere();
+    group.add(iceSpires);
+
+    // Snow-frosted evergreen pines in Ice SE
+    const FROST_PINES = 220;
+    const frostLeafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 }));
+    const fTrunk = new THREE.InstancedMesh(pTrunkGeo, pineTrunkMat, FROST_PINES);
+    const fT1 = new THREE.InstancedMesh(pTier1Geo, frostLeafMat, FROST_PINES);
+    const fT2 = new THREE.InstancedMesh(pTier2Geo, frostLeafMat, FROST_PINES);
+    const fT3 = new THREE.InstancedMesh(pTier3Geo, frostLeafMat, FROST_PINES);
+    fT1.castShadow = true;
+    let placedFP = 0;
+    for (let attempt = 0; attempt < 1600 && placedFP < FROST_PINES; attempt++) {
+      const px = 45 + rand() * (GRAND_HALF_X - 95);
+      const pz = 45 + rand() * (GRAND_HALF_Z - 95);
+      if (isGrandBlocked(px, pz, 1)) continue;
+      if (obstacles.some((o) => Math.hypot(px - o.x, pz - o.z) < o.radius + 6)) continue;
+      const py = groundHeightAt(px, pz, 'grand');
+      const sc = 0.75 + rand() * 0.65;
+      dummy.position.set(px, py - 0.15, pz);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      fTrunk.setMatrixAt(placedFP, dummy.matrix);
+      fT1.setMatrixAt(placedFP, dummy.matrix);
+      fT2.setMatrixAt(placedFP, dummy.matrix);
+      fT3.setMatrixAt(placedFP, dummy.matrix);
+      colorTmp.setHex(0x4b7780);
+      fT1.setColorAt(placedFP, colorTmp);
+      colorTmp.setHex(0x9fcad6);
+      fT2.setColorAt(placedFP, colorTmp);
+      colorTmp.setHex(0xeef8ff);
+      fT3.setColorAt(placedFP, colorTmp);
+      placedFP++;
+    }
+    [fTrunk, fT1, fT2, fT3].forEach((m) => {
+      m.count = placedFP;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+      group.add(m);
+    });
+
+    // Shared boulders across Wood (mossy gray), Desert (sandstone), and Ice (frost blue)
+    const BOULDER_COUNT = 340;
+    const gBoulderGeo = trackGeo(new THREE.DodecahedronGeometry(1.75, 0));
+    const gBoulderMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
+    const gBoulders = new THREE.InstancedMesh(gBoulderGeo, gBoulderMat, BOULDER_COUNT);
+    gBoulders.castShadow = true;
+    gBoulders.receiveShadow = true;
+    let placedBldrs = 0;
+    for (let attempt = 0; attempt < 2200 && placedBldrs < BOULDER_COUNT; attempt++) {
+      const px = (rand() * 2 - 1) * (GRAND_HALF_X - 65);
+      const pz = (rand() * 2 - 1) * (GRAND_HALF_Z - 65);
+      // Skip dense City SW core
+      if (px < -10 && pz > 10) continue;
+      if (isGrandBlocked(px, pz, 0.5)) continue;
+      const py = groundHeightAt(px, pz, 'grand');
+      const sc = 0.75 + rand() * 1.45;
+      dummy.position.set(px, py + 0.1 * sc, pz);
+      dummy.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+      dummy.scale.set(sc * (0.9 + rand() * 0.4), sc * 0.72, sc * (0.9 + rand() * 0.4));
+      dummy.updateMatrix();
+      gBoulders.setMatrixAt(placedBldrs, dummy.matrix);
+      if (px >= 0 && pz < 0) colorTmp.setHex(0xb86d48);
+      else if (px >= 0 && pz >= 0) colorTmp.setHex(0x9ac3d9);
+      else colorTmp.setHex(0x7c8582);
+      gBoulders.setColorAt(placedBldrs, colorTmp);
+      if (sc > 1.35 && placedBldrs < 180) {
+        obstacles.push({ x: px, z: pz, radius: 1.5 * sc, topY: py + 1.8 * sc });
+      }
+      placedBldrs++;
+    }
+    gBoulders.count = placedBldrs;
+    gBoulders.instanceMatrix.needsUpdate = true;
+    if (gBoulders.instanceColor) gBoulders.instanceColor.needsUpdate = true;
+    gBoulders.computeBoundingSphere();
+    group.add(gBoulders);
+
+    // Aurora Citadel Landmark at (560, 380)
+    const citX = 560;
+    const citZ = 380;
+    const citY = groundHeightAt(citX, citZ, 'grand');
+    const citGroup = new THREE.Group();
+    citGroup.position.set(citX, citY - 0.5, citZ);
+    const citIceMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xdff6ff,
+        roughness: 0.14,
+        metalness: 0.25,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.16,
+      })
+    );
+    const baseKeep = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(12, 16, 16, 8)), citIceMat);
+    baseKeep.position.y = 8;
+    baseKeep.castShadow = true;
+    citGroup.add(baseKeep);
+    const mainSpire = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(9.5, 42, 6)), citIceMat);
+    mainSpire.position.y = 34;
+    mainSpire.castShadow = true;
+    citGroup.add(mainSpire);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      const turret = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(3.2, 22, 6)), citIceMat);
+      turret.position.set(Math.cos(ang) * 11, 14, Math.sin(ang) * 11);
+      turret.castShadow = true;
+      citGroup.add(turret);
+    }
+    auroraRingMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 1.3,
+        roughness: 0.15,
+      })
+    );
+    const auroraRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(14.5, 1.15, 10, 32)), auroraRingMat);
+    auroraRing.rotation.x = Math.PI / 2;
+    auroraRing.position.y = 26;
+    citGroup.add(auroraRing);
+    obstacles.push({ x: citX, z: citZ, radius: 14.5, topY: citY + 55 });
+    group.add(citGroup);
+  } else if (isCity) {
     // =========================================================================
     // 1. Skyscrapers & Mid-Rise Buildings placed cleanly inside city blocks
     // =========================================================================
@@ -1164,15 +1825,24 @@ export function createWorldProps(
     minRadius = 24,
     maxRadius = WORLD_RADIUS - 55
   ): { x: number; y: number; z: number; yaw: number } => {
-    for (let tries = 0; tries < 200; tries++) {
-      const angle = Math.random() * Math.PI * 2;
-      const dist = minRadius + Math.sqrt(Math.random()) * (maxRadius - minRadius);
-      const x = Math.cos(angle) * dist;
-      const z = Math.sin(angle) * dist;
+    const bounds = getMapBounds(mapId);
+    for (let tries = 0; tries < 240; tries++) {
+      let x: number;
+      let z: number;
+      if (bounds.shape === 'rect') {
+        x = (Math.random() * 2 - 1) * (bounds.halfX - 65);
+        z = (Math.random() * 2 - 1) * (bounds.halfZ - 65);
+        if (Math.hypot(x, z) < minRadius) continue;
+      } else {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = minRadius + Math.sqrt(Math.random()) * (maxRadius - minRadius);
+        x = Math.cos(angle) * dist;
+        z = Math.sin(angle) * dist;
+      }
 
       // Avoid deep water & steep high rocks
-      const gh = groundHeightAt(x, z);
-      if (gh < WATER_LEVEL + 0.35 || gh > 22) continue;
+      const gh = groundHeightAt(x, z, mapId);
+      if (gh < WATER_LEVEL + 0.35 || gh > (isGrand ? 30 : 22)) continue;
 
       let blocked = false;
       for (let i = 0; i < obstacles.length; i++) {
@@ -1185,19 +1855,19 @@ export function createWorldProps(
       if (!blocked) {
         return {
           x,
-          y: surfaceHeightAt(x, z),
+          y: surfaceHeightAt(x, z, mapId),
           z,
           yaw: Math.random() * Math.PI * 2,
         };
       }
     }
-    return { x: 0, y: surfaceHeightAt(0, 8), z: 8, yaw: 0 };
+    return { x: 0, y: surfaceHeightAt(0, 8, mapId), z: 8, yaw: 0 };
   };
 
   // =========================================================================
-  // 6. 12 Collectible Golden Pine Stars (Randomized on Start & Reset!)
+  // 6. Collectible Stars (16 on Grand Frontier: 4 per biome! 12 on other maps)
   // =========================================================================
-  const STAR_COUNT = 12;
+  const STAR_COUNT = isGrand ? 16 : 12;
   const starGeo = trackGeo(new THREE.OctahedronGeometry(1.2, 0));
   const haloGeo = trackGeo(new THREE.TorusGeometry(1.75, 0.08, 8, 28));
   const starMat = trackMat(
@@ -1246,15 +1916,40 @@ export function createWorldProps(
     return { id: idx, group: sGroup, beacon, x: 0, y: 2, z: 0, collected: false };
   });
 
+  const getQuadrantSafeSpot = (quadX: number, quadZ: number) => {
+    for (let tries = 0; tries < 220; tries++) {
+      const x = quadX * (90 + Math.random() * (GRAND_HALF_X - 180));
+      const z = quadZ * (90 + Math.random() * (GRAND_HALF_Z - 180));
+      const gh = groundHeightAt(x, z, 'grand');
+      if (gh < WATER_LEVEL + 0.4 || gh > 30) continue;
+      if (creekSignedDistance(x, z, 'grand') < 16) continue;
+      const blocked = obstacles.some((o) => Math.hypot(x - o.x, z - o.z) < o.radius + 3.6);
+      if (!blocked) {
+        return { x, y: surfaceHeightAt(x, z, 'grand'), z, yaw: Math.random() * Math.PI * 2 };
+      }
+    }
+    return getRandomSafeSpot(35);
+  };
+
   const randomizeStars = (): void => {
     const placed: { x: number; z: number }[] = [];
+    const quads: [number, number][] = [
+      [-1, -1], // Wood NW
+      [1, -1],  // Desert NE
+      [-1, 1],  // City SW
+      [1, 1],   // Ice SE
+    ];
     for (let i = 0; i < stars.length; i++) {
-      let chosen = getRandomSafeSpot(18, WORLD_RADIUS - 48);
-      // Ensure stars are nicely spread out across the forest
+      let chosen = isGrand
+        ? getQuadrantSafeSpot(quads[i % 4][0], quads[i % 4][1])
+        : getRandomSafeSpot(18, WORLD_RADIUS - 48);
       for (let spreadAttempt = 0; spreadAttempt < 25; spreadAttempt++) {
-        const tooClose = placed.some((p) => Math.hypot(p.x - chosen.x, p.z - chosen.z) < 48);
+        const minSpread = isGrand ? 95 : 48;
+        const tooClose = placed.some((p) => Math.hypot(p.x - chosen.x, p.z - chosen.z) < minSpread);
         if (!tooClose) break;
-        chosen = getRandomSafeSpot(18, WORLD_RADIUS - 48);
+        chosen = isGrand
+          ? getQuadrantSafeSpot(quads[i % 4][0], quads[i % 4][1])
+          : getRandomSafeSpot(18, WORLD_RADIUS - 48);
       }
       placed.push({ x: chosen.x, z: chosen.z });
 
@@ -1272,16 +1967,16 @@ export function createWorldProps(
   randomizeStars();
 
   // =========================================================================
-  // 7. Floating Forest Fireflies / Sunbeams (Points)
+  // 7. Floating Forest Fireflies / Sunbeams / Frost Sparkles (Points)
   // =========================================================================
-  const moteCount = 420;
+  const moteCount = isGrand ? 680 : 420;
   const moteGeo = trackGeo(new THREE.BufferGeometry());
   const motePos = new Float32Array(moteCount * 3);
   const motePhase = new Float32Array(moteCount);
   for (let i = 0; i < moteCount; i++) {
-    const mx = (rand() - 0.5) * 960;
-    const mz = (rand() - 0.5) * 960;
-    const my = groundHeightAt(mx, mz) + 1.2 + rand() * 6.5;
+    const mx = (rand() - 0.5) * (isGrand ? 1850 : 960);
+    const mz = (rand() - 0.5) * (isGrand ? 1380 : 960);
+    const my = groundHeightAt(mx, mz, mapId) + 1.2 + rand() * 6.5;
     motePos[i * 3] = mx;
     motePos[i * 3 + 1] = my;
     motePos[i * 3 + 2] = mz;
@@ -1428,15 +2123,24 @@ export function createWorldProps(
   ];
 
   const kinds: SmashableKind[] = isCity ? ['cone', 'crate', 'cone'] : ['crate', 'hay', 'cone'];
-  for (let i = 0; i < 36; i++) {
+  const extraSmash = isGrand ? 44 : 36;
+  for (let i = 0; i < extraSmash; i++) {
     for (let tries = 0; tries < 80; tries++) {
-      const angle = rand() * Math.PI * 2;
-      const dist = 24 + rand() * (WORLD_RADIUS - 130);
-      const sx = Math.cos(angle) * dist;
-      const sz = Math.sin(angle) * dist;
-      if (creekSignedDistance(sx, sz) < 16) continue;
-      const sy = groundHeightAt(sx, sz);
-      if (sy < WATER_LEVEL + 0.5 || sy > 16) continue;
+      let sx: number;
+      let sz: number;
+      if (isGrand) {
+        sx = (rand() * 2 - 1) * (GRAND_HALF_X - 95);
+        sz = (rand() * 2 - 1) * (GRAND_HALF_Z - 95);
+        if (Math.hypot(sx, sz) < 30) continue;
+      } else {
+        const angle = rand() * Math.PI * 2;
+        const dist = 24 + rand() * (WORLD_RADIUS - 130);
+        sx = Math.cos(angle) * dist;
+        sz = Math.sin(angle) * dist;
+      }
+      if (creekSignedDistance(sx, sz, mapId) < 16) continue;
+      const sy = groundHeightAt(sx, sz, mapId);
+      if (sy < WATER_LEVEL + 0.5 || sy > (isGrand ? 24 : 16)) continue;
       const blocked = obstacles.some((o) => Math.hypot(sx - o.x, sz - o.z) < o.radius + 2.5);
       if (blocked) continue;
       smashSpots.push({ x: sx, z: sz, kind: kinds[i % kinds.length] });
@@ -1670,32 +2374,43 @@ export function createWorldProps(
     }
   });
 
-  const duckSpots = isCity
+  const duckSpots = isGrand
     ? [
-        { x: 242, z: 188 },
-        { x: 256, z: 204 },
-        { x: 232, z: 200 },
-        { x: -252, z: -112 },
-        { x: -260, z: -120 },
-        { x: 35, z: 186 },
+        { x: -340, z: -210 }, // Wood pond
+        { x: -328, z: -204 },
+        { x: 360, z: -210 },  // Desert oasis
+        { x: 348, z: -216 },
+        { x: 420, z: 360 },   // Ice lagoon
+        { x: 432, z: 352 },
+        { x: -120, z: 158 },  // Grand Canal
+        { x: 180, z: 188 },
       ]
-    : isCanyon
+    : isCity
       ? [
-          { x: 96, z: 86 },
-          { x: 108, z: 92 },
-          { x: 102, z: 78 },
-          { x: -146, z: 40 },
-          { x: -156, z: 46 },
-          { x: -32, z: 68 },
+          { x: 242, z: 188 },
+          { x: 256, z: 204 },
+          { x: 232, z: 200 },
+          { x: -252, z: -112 },
+          { x: -260, z: -120 },
+          { x: 35, z: 186 },
         ]
-      : [
-          { x: 60, z: -72 },
-          { x: 68, z: -78 },
-          { x: 56, z: -80 },
-          { x: -142, z: -106 },
-          { x: -149, z: -112 },
-          { x: -8, z: -90 },
-        ];
+      : isCanyon
+        ? [
+            { x: 96, z: 86 },
+            { x: 108, z: 92 },
+            { x: 102, z: 78 },
+            { x: -146, z: 40 },
+            { x: -156, z: 46 },
+            { x: -32, z: 68 },
+          ]
+        : [
+            { x: 60, z: -72 },
+            { x: 68, z: -78 },
+            { x: 56, z: -80 },
+            { x: -142, z: -106 },
+            { x: -149, z: -112 },
+            { x: -8, z: -90 },
+          ];
   duckSpots.forEach((ds) => {
     const aGroup = buildAnimalGroup('duck');
     const dy = WATER_LEVEL - 0.04;
@@ -1880,9 +2595,14 @@ export function createWorldProps(
       if (cityLampHeadMat) {
         cityLampHeadMat.emissiveIntensity = isStarlight ? 1.85 : 0.45;
       }
+      if (auroraRingMat) {
+        auroraRingMat.emissiveIntensity = isStarlight
+          ? 1.9 + Math.sin(elapsed * 2.2) * 0.45
+          : 0.95 + Math.sin(elapsed * 2.2) * 0.25;
+      }
 
       if (windmillBladePivot) {
-        if (isCity) {
+        if (isCity || isGrand) {
           windmillBladePivot.rotation.y += dt * 1.15;
         } else {
           windmillBladePivot.rotation.z -= dt * 1.25;

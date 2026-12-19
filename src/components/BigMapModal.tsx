@@ -4,6 +4,8 @@ import {
   WATER_LEVEL,
   WORLD_RADIUS,
   creekSignedDistance,
+  getGrandBiomeWeights,
+  getMapBounds,
   getMapBridges,
   getMapRamps,
   getMapZoneLabels,
@@ -26,9 +28,37 @@ interface BigMapModalProps {
   onClose: () => void;
 }
 
-const MAP_WORLD_HALF = WORLD_RADIUS + 32;
-const MAP_WORLD_SPAN = MAP_WORLD_HALF * 2;
-const CANVAS_PX = 480;
+function getBigMapDims(mapId: MapId) {
+  const bounds = getMapBounds(mapId);
+  if (bounds.shape === 'rect') {
+    const halfX = bounds.halfX + 52;
+    const halfZ = bounds.halfZ + 52;
+    const canvasW = 560;
+    const canvasH = 420;
+    return {
+      bounds,
+      halfX,
+      halfZ,
+      spanX: halfX * 2,
+      spanZ: halfZ * 2,
+      canvasW,
+      canvasH,
+      pxPerM: canvasW / (halfX * 2),
+    };
+  }
+  const half = WORLD_RADIUS + 32;
+  const px = 480;
+  return {
+    bounds,
+    halfX: half,
+    halfZ: half,
+    spanX: half * 2,
+    spanZ: half * 2,
+    canvasW: px,
+    canvasH: px,
+    pxPerM: px / (half * 2),
+  };
+}
 
 function drawStarShape(
   ctx: CanvasRenderingContext2D,
@@ -67,23 +97,25 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
 
   // Pre-render high-resolution map terrain bitmap whenever mapId changes
   useEffect(() => {
+    const dims = getBigMapDims(mapId);
     const off = document.createElement('canvas');
-    off.width = CANVAS_PX;
-    off.height = CANVAS_PX;
+    off.width = dims.canvasW;
+    off.height = dims.canvasH;
     const ctx = off.getContext('2d');
     if (!ctx) return;
 
-    const img = ctx.createImageData(CANVAS_PX, CANVAS_PX);
+    const img = ctx.createImageData(dims.canvasW, dims.canvasH);
     const data = img.data;
-    const pxPerM = CANVAS_PX / MAP_WORLD_SPAN;
+    const pxPerM = dims.pxPerM;
 
     const isCanyon = mapId === 'canyon';
     const isCity = mapId === 'city';
-    for (let py = 0; py < CANVAS_PX; py++) {
-      const wz = -MAP_WORLD_HALF + (py / CANVAS_PX) * MAP_WORLD_SPAN;
-      for (let px = 0; px < CANVAS_PX; px++) {
-        const wx = -MAP_WORLD_HALF + (px / CANVAS_PX) * MAP_WORLD_SPAN;
-        const idx = (py * CANVAS_PX + px) * 4;
+    const isGrand = mapId === 'grand';
+    for (let py = 0; py < dims.canvasH; py++) {
+      const wz = -dims.halfZ + (py / dims.canvasH) * dims.spanZ;
+      for (let px = 0; px < dims.canvasW; px++) {
+        const wx = -dims.halfX + (px / dims.canvasW) * dims.spanX;
+        const idx = (py * dims.canvasW + px) * 4;
 
         const rDist = Math.hypot(wx, wz);
         const h = groundHeightAt(wx, wz, mapId);
@@ -94,7 +126,28 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
         let g = isCity ? 158 : isCanyon ? 174 : 128;
         let b = isCity ? 172 : isCanyon ? 118 : 64;
 
-        if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
+        if (isGrand) {
+          const w = getGrandBiomeWeights(wx, wz);
+          r = Math.round(w.wood * 64 + w.desert * 222 + w.city * 148 + w.ice * 208);
+          g = Math.round(w.wood * 128 + w.desert * 172 + w.city * 158 + w.ice * 236);
+          b = Math.round(w.wood * 66 + w.desert * 116 + w.city * 172 + w.ice * 252);
+          if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
+            r = 52;
+            g = 180;
+            b = 220;
+          } else if (trail > 0.28) {
+            r = 58;
+            g = 68;
+            b = 84;
+          } else if (
+            dims.bounds.shape === 'rect' &&
+            (Math.abs(wx) > dims.bounds.halfX || Math.abs(wz) > dims.bounds.halfZ)
+          ) {
+            r = 90;
+            g = 104;
+            b = 122;
+          }
+        } else if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
           r = isCity ? 43 : isCanyon ? 45 : 52;
           g = isCity ? 149 : isCanyon ? 204 : 180;
           b = isCity ? 196 : isCanyon ? 190 : 220;
@@ -139,24 +192,32 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
     }
     ctx.putImageData(img, 0, 0);
 
-    // Drivable boundary ring
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    // Drivable boundary shape (rectangle on Grand Frontier, circle otherwise)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 6]);
     ctx.beginPath();
-    ctx.arc(CANVAS_PX / 2, CANVAS_PX / 2, WORLD_RADIUS * pxPerM, 0, Math.PI * 2);
+    if (dims.bounds.shape === 'rect') {
+      const rx = (-dims.bounds.halfX + dims.halfX) * pxPerM;
+      const rz = (-dims.bounds.halfZ + dims.halfZ) * pxPerM;
+      const rw = dims.bounds.halfX * 2 * pxPerM;
+      const rh = dims.bounds.halfZ * 2 * pxPerM;
+      ctx.rect(rx, rz, rw, rh);
+    } else {
+      ctx.arc(dims.canvasW / 2, dims.canvasH / 2, dims.bounds.radius * pxPerM, 0, Math.PI * 2);
+    }
     ctx.stroke();
     ctx.setLineDash([]);
 
     // Bridges
     getMapBridges(mapId).forEach((br) => {
-      const bx = (br.x + MAP_WORLD_HALF) * pxPerM;
-      const bz = (br.z + MAP_WORLD_HALF) * pxPerM;
+      const bx = (br.x + dims.halfX) * pxPerM;
+      const bz = (br.z + dims.halfZ) * pxPerM;
       ctx.save();
       ctx.translate(bx, bz);
       ctx.rotate(-br.yaw);
-      ctx.fillStyle = isCity ? '#38bdf8' : '#d97706';
-      ctx.strokeStyle = isCity ? '#0c4a6e' : '#451a03';
+      ctx.fillStyle = isCity || isGrand ? '#38bdf8' : '#d97706';
+      ctx.strokeStyle = isCity || isGrand ? '#0c4a6e' : '#451a03';
       ctx.lineWidth = 1.2;
       const bw = Math.max(5, br.width * pxPerM);
       const bl = Math.max(10, br.length * pxPerM);
@@ -167,10 +228,10 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
 
     // Ramps
     getMapRamps(mapId).forEach((rmp) => {
-      const rx = (rmp.x + MAP_WORLD_HALF) * pxPerM;
-      const rz = (rmp.z + MAP_WORLD_HALF) * pxPerM;
-      ctx.fillStyle = isCity ? '#facc15' : isCanyon ? '#ef4444' : '#fb923c';
-      ctx.strokeStyle = isCity ? '#713f12' : isCanyon ? '#7f1d1d' : '#7c2d12';
+      const rx = (rmp.x + dims.halfX) * pxPerM;
+      const rz = (rmp.z + dims.halfZ) * pxPerM;
+      ctx.fillStyle = isCity || isGrand ? '#facc15' : isCanyon ? '#ef4444' : '#fb923c';
+      ctx.strokeStyle = isCity || isGrand ? '#713f12' : isCanyon ? '#7f1d1d' : '#7c2d12';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(rx, rz, 4.2, 0, Math.PI * 2);
@@ -183,8 +244,8 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     getMapZoneLabels(mapId).forEach((z) => {
-      const zx = (z.x + MAP_WORLD_HALF) * pxPerM;
-      const zy = (z.z + MAP_WORLD_HALF) * pxPerM;
+      const zx = (z.x + dims.halfX) * pxPerM;
+      const zy = (z.z + dims.halfZ) * pxPerM;
       const textW = ctx.measureText(z.name).width;
       ctx.fillStyle = 'rgba(15, 24, 19, 0.72)';
       ctx.beginPath();
@@ -206,13 +267,13 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const pxPerM = CANVAS_PX / MAP_WORLD_SPAN;
+    const dims = getBigMapDims(mapId);
     const toPx = (wx: number, wz: number) => ({
-      x: (wx + MAP_WORLD_HALF) * pxPerM,
-      y: (wz + MAP_WORLD_HALF) * pxPerM,
+      x: (wx + dims.halfX) * dims.pxPerM,
+      y: (wz + dims.halfZ) * dims.pxPerM,
     });
 
-    ctx.clearRect(0, 0, CANVAS_PX, CANVAS_PX);
+    ctx.clearRect(0, 0, dims.canvasW, dims.canvasH);
     ctx.drawImage(bmp, 0, 0);
 
     const truckPt = toPx(truckX, truckZ);
@@ -302,18 +363,22 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
       aria-label="Full Mountain Forest Map"
     >
       <div
-        className="flex max-h-[94vh] w-full max-w-[min(94vw,520px)] flex-col overflow-hidden rounded-2xl border border-white/20 p-3 shadow-2xl sm:p-4"
+        className={`flex max-h-[94vh] w-full flex-col overflow-hidden rounded-2xl border border-white/20 p-3 shadow-2xl sm:p-4 ${
+          mapId === 'grand' ? 'max-w-[min(96vw,620px)]' : 'max-w-[min(94vw,520px)]'
+        }`}
         style={{ backgroundColor: 'rgba(15, 24, 19, 0.96)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="font-display text-sm font-bold text-white sm:text-base">
-              {mapId === 'city'
-                ? 'Metro Skyline Map'
-                : mapId === 'canyon'
-                  ? 'Red Rock Canyon Map'
-                  : 'Timberland Valley Map'}
+              {mapId === 'grand'
+                ? 'Grand Frontier Map'
+                : mapId === 'city'
+                  ? 'Metro Skyline Map'
+                  : mapId === 'canyon'
+                    ? 'Red Rock Canyon Map'
+                    : 'Timberland Valley Map'}
             </h2>
             <p className="text-[11px] text-amber-200 sm:text-xs">
               {uncollectedStars.length === 0
@@ -352,9 +417,13 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
         <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-[#15241b]">
           <canvas
             ref={canvasRef}
-            width={CANVAS_PX}
-            height={CANVAS_PX}
-            className="aspect-square max-h-[68vh] w-full max-w-[460px] object-contain"
+            width={mapId === 'grand' ? 560 : 480}
+            height={mapId === 'grand' ? 420 : 480}
+            className={
+              mapId === 'grand'
+                ? 'aspect-[4/3] max-h-[68vh] w-full max-w-[560px] object-contain'
+                : 'aspect-square max-h-[68vh] w-full max-w-[460px] object-contain'
+            }
           />
         </div>
 
@@ -372,7 +441,11 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
             Jump Ramps
           </span>
           <span className="flex items-center gap-1.5">
-            <span className={`inline-block h-2 w-4 rounded-sm ${mapId === 'city' ? 'bg-sky-400' : 'bg-amber-600'}`} />
+            <span
+              className={`inline-block h-2 w-4 rounded-sm ${
+                mapId === 'city' || mapId === 'grand' ? 'bg-sky-400' : 'bg-amber-600'
+              }`}
+            />
             Bridges
           </span>
         </div>
