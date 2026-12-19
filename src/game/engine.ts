@@ -6,6 +6,8 @@ import {
   WATER_LEVEL,
   WORLD_RADIUS,
   createTerrainAndWater,
+  getMapBridges,
+  getMapRamps,
   getZoneNameAt,
   groundHeightAt,
   sampleRampAt,
@@ -58,6 +60,8 @@ interface VehicleSpec {
   restSag: number;
   maxComp: number;
   hoodHeight: number;
+  roofHeight: number;
+  maxClimbStep: number;
   rollFactor: number;
   jumpVelocity: number;
   airGravityUp: number;
@@ -77,6 +81,8 @@ const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
     restSag: 0.26,
     maxComp: 0.54,
     hoodHeight: 2.75,
+    roofHeight: 2.72,
+    maxClimbStep: 1.15,
     rollFactor: 3.2,
     jumpVelocity: 11.4,
     airGravityUp: 14.2,
@@ -94,6 +100,8 @@ const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
     restSag: 0.21,
     maxComp: 0.44,
     hoodHeight: 2.05,
+    roofHeight: 1.96,
+    maxClimbStep: 0.95,
     rollFactor: 2.1,
     jumpVelocity: 12.8,
     airGravityUp: 13.0,
@@ -1087,10 +1095,27 @@ export class MonsterTruckGameEngine {
       const rrX = this.pos.x - fx * halfWheelbase + rx * halfTrack;
       const rrZ = this.pos.z - fz * halfWheelbase + rz * halfTrack;
 
-      const hFL = surfaceHeightAt(flX, flZ);
-      const hFR = surfaceHeightAt(frX, frZ);
-      const hRL = surfaceHeightAt(rlX, rlZ);
-      const hRR = surfaceHeightAt(rrX, rrZ);
+      const maxSupportY = this.pos.y + spec.maxClimbStep;
+      const hFL = Math.max(
+        surfaceHeightAt(flX, flZ, this.mapId, maxSupportY),
+        surfaceHeightAt(flX + rx * (0.28 * vehicleScale), flZ + rz * (0.28 * vehicleScale), this.mapId, maxSupportY),
+        surfaceHeightAt(flX - rx * (0.28 * vehicleScale), flZ - rz * (0.28 * vehicleScale), this.mapId, maxSupportY)
+      );
+      const hFR = Math.max(
+        surfaceHeightAt(frX, frZ, this.mapId, maxSupportY),
+        surfaceHeightAt(frX + rx * (0.28 * vehicleScale), frZ + rz * (0.28 * vehicleScale), this.mapId, maxSupportY),
+        surfaceHeightAt(frX - rx * (0.28 * vehicleScale), frZ - rz * (0.28 * vehicleScale), this.mapId, maxSupportY)
+      );
+      const hRL = Math.max(
+        surfaceHeightAt(rlX, rlZ, this.mapId, maxSupportY),
+        surfaceHeightAt(rlX + rx * (0.28 * vehicleScale), rlZ + rz * (0.28 * vehicleScale), this.mapId, maxSupportY),
+        surfaceHeightAt(rlX - rx * (0.28 * vehicleScale), rlZ - rz * (0.28 * vehicleScale), this.mapId, maxSupportY)
+      );
+      const hRR = Math.max(
+        surfaceHeightAt(rrX, rrZ, this.mapId, maxSupportY),
+        surfaceHeightAt(rrX + rx * (0.28 * vehicleScale), rrZ + rz * (0.28 * vehicleScale), this.mapId, maxSupportY),
+        surfaceHeightAt(rrX - rx * (0.28 * vehicleScale), rrZ - rz * (0.28 * vehicleScale), this.mapId, maxSupportY)
+      );
       const frontGroundY = (hFL + hFR) * 0.5;
       const rearGroundY = (hRL + hRR) * 0.5;
       avgGroundY = (frontGroundY + rearGroundY) * 0.5;
@@ -1243,29 +1268,247 @@ export class MonsterTruckGameEngine {
       this.pos.x += nFx * this.speed * subDt;
       this.pos.z += nFz * this.speed * subDt;
 
-      // Prevent teleporting onto the tall vertical side/back wall of a ramp
-      const nRx = nCosY;
-      const nRz = -nSinY;
-      let hitRampWall = false;
-      for (let wi = 0; wi < 4; wi++) {
-        const end = wi < 2 ? 1 : -1;
-        const side = wi % 2 === 0 ? -1 : 1;
-        const wx = this.pos.x + nFx * halfWheelbase * end + nRx * halfTrack * side;
-        const wz = this.pos.z + nFz * halfWheelbase * end + nRz * halfTrack * side;
-        if (sampleRampAt(wx, wz, _rampSample) && _rampSample.t > 0.15) {
-          const prevWx = prevPosX + nFx * halfWheelbase * end + nRx * halfTrack * side;
-          const prevWz = prevPosZ + nFz * halfWheelbase * end + nRz * halfTrack * side;
-          const prevWH = surfaceHeightAt(prevWx, prevWz);
-          if (_rampSample.height - prevWH > 0.85 && _rampSample.height - this.pos.y > 0.85) {
-            hitRampWall = true;
-            break;
+      // Solid 3D collision for tall ramp walls & bridge under-clearance (2 passes, exact rotated wheel corners)
+      const maxClimbStep = spec.maxClimbStep;
+      const mapRamps = getMapRamps(this.mapId);
+      const mapBridges = getMapBridges(this.mapId);
+      const nRxCol = nCosY;
+      const nRzCol = -nSinY;
+      const cornerPad = 0.44 * vehicleScale;
+      const centerPad = 0.9 * vehicleScale;
+      const curGroundY = groundHeightAt(this.pos.x, this.pos.z);
+
+      for (let pass = 0; pass < 2; pass++) {
+        // 1) Tall ramp walls (back & upper sides block cleanly; low entrance & climbable edges stay passable)
+        for (let i = 0; i < mapRamps.length; i++) {
+          const ramp = mapRamps[i];
+          const cos = Math.cos(ramp.yaw);
+          const sin = Math.sin(ramp.yaw);
+          const halfW = ramp.width * 0.5 + 0.06;
+          const halfL = ramp.length * 0.5 + 0.06;
+          const rampBaseH = groundHeightAt(ramp.x, ramp.z);
+
+          // Broadphase skip
+          const cdx = this.pos.x - ramp.x;
+          const cdz = this.pos.z - ramp.z;
+          const clx = cdx * cos - cdz * sin;
+          const clz = cdx * sin + cdz * cos;
+          const reach = halfWheelbase + halfTrack + cornerPad + 0.6;
+          if (Math.abs(clx) > halfW + reach || Math.abs(clz) > halfL + reach) {
+            continue;
+          }
+
+          let bestPush = 0;
+          let bestLnx = 0;
+          let bestLnz = 0;
+
+          // Test center + all 4 wheel centers in the ramp's local frame
+          for (let pt = 0; pt < 5; pt++) {
+            const pad = pt === 0 ? centerPad : cornerPad;
+            const end = pt === 0 ? 0 : pt <= 2 ? 1 : -1;
+            const side = pt === 0 ? 0 : pt % 2 === 1 ? -1 : 1;
+            const wx = this.pos.x + nFx * halfWheelbase * end + nRxCol * halfTrack * side;
+            const wz = this.pos.z + nFz * halfWheelbase * end + nRzCol * halfTrack * side;
+            const dx = wx - ramp.x;
+            const dz = wz - ramp.z;
+            const lx = dx * cos - dz * sin;
+            const lz = dx * sin + dz * cos;
+
+            const limW = halfW + pad;
+            const limL = halfL + pad;
+            if (Math.abs(lx) >= limW || Math.abs(lz) >= limL) {
+              continue;
+            }
+
+            const cz = THREE.MathUtils.clamp(lz, -halfL, halfL);
+            const t = THREE.MathUtils.clamp((cz + ramp.length * 0.5) / ramp.length, 0, 1);
+            const oneMinusT = 1 - t;
+            const rampH =
+              rampBaseH +
+              oneMinusT * oneMinusT * 0.02 +
+              2 * oneMinusT * t * (ramp.height * 0.36) +
+              t * t * ramp.height;
+
+            // Low climbable edges & airborne clearances pass smoothly
+            if (rampH - Math.max(curGroundY, this.pos.y) <= maxClimbStep) {
+              continue;
+            }
+
+            const dBack = limL - lz;
+            const dLeft = lx + limW;
+            const dRight = limW - lx;
+            const dFront = lz + limL;
+
+            let push = dBack;
+            let lnx = 0;
+            let lnz = 1;
+            if (dLeft < push) {
+              push = dLeft;
+              lnx = -1;
+              lnz = 0;
+            }
+            if (dRight < push) {
+              push = dRight;
+              lnx = 1;
+              lnz = 0;
+            }
+            // Only push out the front (-halfL) if somehow that spot is actually taller than climb step
+            if (dFront < push && rampH - curGroundY > maxClimbStep) {
+              push = dFront;
+              lnx = 0;
+              lnz = -1;
+            }
+
+            if (push > bestPush) {
+              bestPush = push;
+              bestLnx = lnx;
+              bestLnz = lnz;
+            }
+          }
+
+          if (bestPush > 0) {
+            const wnx = bestLnx * cos + bestLnz * sin;
+            const wnz = -bestLnx * sin + bestLnz * cos;
+            this.pos.x += wnx * bestPush;
+            this.pos.z += wnz * bestPush;
+            if (pass === 0) {
+              const vx = nFx * this.speed;
+              const vz = nFz * this.speed;
+              const inwardDot = vx * wnx + vz * wnz;
+              if (inwardDot < 0) {
+                const absSpd = Math.max(0.5, Math.abs(this.speed));
+                const headOn = Math.min(1, -inwardDot / absSpd);
+                this.speed *= 1 - headOn * 0.9;
+                if (-inwardDot > 8.0) {
+                  this.chassisBounceVel -= 1.4;
+                }
+              }
+            }
           }
         }
-      }
-      if (hitRampWall) {
-        this.pos.x = prevPosX;
-        this.pos.z = prevPosZ;
-        this.speed *= 0.25;
+
+        // 2) Bridge underside & low-arch clearance (blocks vehicle if roof doesn't fit below deck)
+        for (let i = 0; i < mapBridges.length; i++) {
+          const br = mapBridges[i];
+          const cos = Math.cos(br.yaw);
+          const sin = Math.sin(br.yaw);
+          const halfWOrig = br.width * 0.5;
+          const halfLOrig = br.length * 0.5;
+          const halfW = halfWOrig + 0.06;
+          const halfL = halfLOrig + 0.06;
+
+          const cdx = this.pos.x - br.x;
+          const cdz = this.pos.z - br.z;
+          const clx = cdx * cos - cdz * sin;
+          const clz = cdx * sin + cdz * cos;
+          const reach = halfWheelbase + halfTrack + cornerPad + 0.6;
+          if (Math.abs(clx) > halfW + reach || Math.abs(clz) > halfL + reach) {
+            continue;
+          }
+
+          const pdx = prevPosX - br.x;
+          const pdz = prevPosZ - br.z;
+          const prevClx = pdx * cos - pdz * sin;
+          const prevClz = pdx * sin + pdz * cos;
+          const prevInside = Math.abs(prevClx) <= halfW && Math.abs(prevClz) <= halfL;
+
+          let bestPush = 0;
+          let bestLnx = 0;
+          let bestLnz = 0;
+
+          for (let pt = 0; pt < 5; pt++) {
+            const pad = pt === 0 ? centerPad : cornerPad;
+            const end = pt === 0 ? 0 : pt <= 2 ? 1 : -1;
+            const side = pt === 0 ? 0 : pt % 2 === 1 ? -1 : 1;
+            const wx = this.pos.x + nFx * halfWheelbase * end + nRxCol * halfTrack * side;
+            const wz = this.pos.z + nFz * halfWheelbase * end + nRzCol * halfTrack * side;
+            const dx = wx - br.x;
+            const dz = wz - br.z;
+            const lx = dx * cos - dz * sin;
+            const lz = dx * sin + dz * cos;
+
+            const limW = halfW + pad;
+            const limL = halfL + pad;
+            if (Math.abs(lx) >= limW || Math.abs(lz) >= limL) {
+              continue;
+            }
+
+            const normZ = THREE.MathUtils.clamp(lz / halfLOrig, -1, 1);
+            const arch = (1 - normZ * normZ) * 1.25;
+            const deckY = br.deckHeight + arch;
+            const underY = deckY - 0.32;
+
+            // Above or close to deck height -> driving ON top of the bridge
+            if (this.pos.y >= deckY - maxClimbStep) {
+              continue;
+            }
+
+            // Below bridge -> check if roof fits under the wooden underside
+            const roofY = this.pos.y + spec.roofHeight;
+            if (roofY <= underY - 0.06) {
+              continue;
+            }
+
+            let push = 0;
+            let lnx = 0;
+            let lnz = 0;
+            if (prevInside) {
+              // Moving under the bridge toward a lower part of the arch: push back toward higher center arch
+              push = 0.08 + Math.min(0.6, roofY - (underY - 0.06));
+              lnx = 0;
+              lnz = lz >= 0 ? -1 : 1;
+            } else {
+              const dLeft = lx + limW;
+              const dRight = limW - lx;
+              const dFront = lz + limL;
+              const dBack = limL - lz;
+              push = dLeft;
+              lnx = -1;
+              lnz = 0;
+              if (dRight < push) {
+                push = dRight;
+                lnx = 1;
+                lnz = 0;
+              }
+              if (dFront < push) {
+                push = dFront;
+                lnx = 0;
+                lnz = -1;
+              }
+              if (dBack < push) {
+                push = dBack;
+                lnx = 0;
+                lnz = 1;
+              }
+            }
+
+            if (push > bestPush) {
+              bestPush = push;
+              bestLnx = lnx;
+              bestLnz = lnz;
+            }
+          }
+
+          if (bestPush > 0) {
+            const wnx = bestLnx * cos + bestLnz * sin;
+            const wnz = -bestLnx * sin + bestLnz * cos;
+            this.pos.x += wnx * bestPush;
+            this.pos.z += wnz * bestPush;
+            if (pass === 0) {
+              const vx = nFx * this.speed;
+              const vz = nFz * this.speed;
+              const inwardDot = vx * wnx + vz * wnz;
+              if (inwardDot < 0) {
+                const absSpd = Math.max(0.5, Math.abs(this.speed));
+                const headOn = Math.min(1, -inwardDot / absSpd);
+                this.speed *= 1 - headOn * 0.9;
+                if (-inwardDot > 6.5) {
+                  this.chassisBounceVel -= 1.2;
+                }
+              }
+            }
+          }
+        }
       }
 
       // Solid tree & boulder collision (2 passes + inward velocity cancellation)
@@ -1353,10 +1596,69 @@ export class MonsterTruckGameEngine {
       const turnCentrifugalRoll = -this.steerAngle * (this.speed / spec.maxSpeed) * spec.rollFactor * groundedRatio;
       const rollAccel = rawRollForce * 0.48 + turnCentrifugalRoll - this.rollVel * (groundedCount > 0 ? 5.8 : 2.4);
       this.rollVel += rollAccel * subDt;
-      this.rollAngle = THREE.MathUtils.clamp(this.rollAngle + this.rollVel * subDt, -0.42, 0.42);
-      if (Math.abs(this.rollAngle) >= 0.419) this.rollVel *= 0.4;
+      this.rollAngle = THREE.MathUtils.clamp(this.rollAngle + this.rollVel * subDt, -0.5, 0.5);
+      if (Math.abs(this.rollAngle) >= 0.499) this.rollVel *= 0.4;
 
-      // Bump-stop constraint so chassis/tires never clip into terrain or ramp surfaces
+      // Bump-stop constraint sampled at post-move wheel positions so tires stay cleanly above ramp edges
+      const nRx = nCosY;
+      const nRz = -nSinY;
+      const pFLx = this.pos.x + nFx * halfWheelbase - nRx * halfTrack;
+      const pFLz = this.pos.z + nFz * halfWheelbase - nRz * halfTrack;
+      const pFRx = this.pos.x + nFx * halfWheelbase + nRx * halfTrack;
+      const pFRz = this.pos.z + nFz * halfWheelbase + nRz * halfTrack;
+      const pRLx = this.pos.x - nFx * halfWheelbase - nRx * halfTrack;
+      const pRLz = this.pos.z - nFz * halfWheelbase - nRz * halfTrack;
+      const pRRx = this.pos.x - nFx * halfWheelbase + nRx * halfTrack;
+      const pRRz = this.pos.z - nFz * halfWheelbase + nRz * halfTrack;
+      const tireHalf = 0.28 * vehicleScale;
+
+      const postMaxSupportY = this.pos.y + maxClimbStep;
+      const pHFL = Math.max(
+        surfaceHeightAt(pFLx, pFLz, this.mapId, postMaxSupportY),
+        surfaceHeightAt(pFLx + nRx * tireHalf, pFLz + nRz * tireHalf, this.mapId, postMaxSupportY),
+        surfaceHeightAt(pFLx - nRx * tireHalf, pFLz - nRz * tireHalf, this.mapId, postMaxSupportY)
+      );
+      const pHFR = Math.max(
+        surfaceHeightAt(pFRx, pFRz, this.mapId, postMaxSupportY),
+        surfaceHeightAt(pFRx + nRx * tireHalf, pFRz + nRz * tireHalf, this.mapId, postMaxSupportY),
+        surfaceHeightAt(pFRx - nRx * tireHalf, pFRz - nRz * tireHalf, this.mapId, postMaxSupportY)
+      );
+      const pHRL = Math.max(
+        surfaceHeightAt(pRLx, pRLz, this.mapId, postMaxSupportY),
+        surfaceHeightAt(pRLx + nRx * tireHalf, pRLz + nRz * tireHalf, this.mapId, postMaxSupportY),
+        surfaceHeightAt(pRLx - nRx * tireHalf, pRLz - nRz * tireHalf, this.mapId, postMaxSupportY)
+      );
+      const pHRR = Math.max(
+        surfaceHeightAt(pRRx, pRRz, this.mapId, postMaxSupportY),
+        surfaceHeightAt(pRRx + nRx * tireHalf, pRRz + nRz * tireHalf, this.mapId, postMaxSupportY),
+        surfaceHeightAt(pRRx - nRx * tireHalf, pRRz - nRz * tireHalf, this.mapId, postMaxSupportY)
+      );
+
+      // Bridge underside ceiling bonk so jumping below a bridge cannot pass through the deck
+      for (let i = 0; i < mapBridges.length; i++) {
+        const br = mapBridges[i];
+        const dx = this.pos.x - br.x;
+        const dz = this.pos.z - br.z;
+        const cos = Math.cos(br.yaw);
+        const sin = Math.sin(br.yaw);
+        const lx = dx * cos - dz * sin;
+        const lz = dx * sin + dz * cos;
+        const halfWOrig = br.width * 0.5;
+        const halfLOrig = br.length * 0.5;
+        if (Math.abs(lx) <= halfWOrig + 0.3 && Math.abs(lz) <= halfLOrig + 0.3) {
+          const normZ = THREE.MathUtils.clamp(lz / halfLOrig, -1, 1);
+          const deckY = br.deckHeight + (1 - normZ * normZ) * 1.25;
+          const underY = deckY - 0.32;
+          if (this.pos.y < deckY - maxClimbStep && this.pos.y + spec.roofHeight > underY) {
+            this.pos.y = Math.max(curGroundY, underY - spec.roofHeight);
+            if (this.velY > 0) {
+              this.velY = -this.velY * 0.25;
+              this.chassisBounceVel -= 1.6;
+            }
+          }
+        }
+      }
+
       const maxSink = MAX_COMP - REST_SAG;
       const sinP2 = Math.sin(this.pitchAngle);
       const sinR2 = Math.sin(this.rollAngle);
@@ -1365,10 +1667,10 @@ export class MonsterTruckGameEngine {
       const cYRL = this.pos.y - sinP2 * halfWheelbase - sinR2 * halfTrack;
       const cYRR = this.pos.y - sinP2 * halfWheelbase + sinR2 * halfTrack;
 
-      const penFL = hFL - maxSink - cYFL;
-      const penFR = hFR - maxSink - cYFR;
-      const penRL = hRL - maxSink - cYRL;
-      const penRR = hRR - maxSink - cYRR;
+      const penFL = pHFL - maxSink - cYFL;
+      const penFR = pHFR - maxSink - cYFR;
+      const penRL = pHRL - maxSink - cYRL;
+      const penRR = pHRR - maxSink - cYRR;
       const maxPen = Math.max(penFL, penFR, penRL, penRR);
 
       const groundRiseVel = smoothRise
@@ -1398,6 +1700,16 @@ export class MonsterTruckGameEngine {
           this.pitchVel -= Math.max(penRL, penRR) * 4.5;
         }
       }
+
+      // Sync final compression values to exact post-move wheel positions for crisp visual contact
+      const finalYFL = this.pos.y + sinP2 * halfWheelbase - sinR2 * halfTrack;
+      const finalYFR = this.pos.y + sinP2 * halfWheelbase + sinR2 * halfTrack;
+      const finalYRL = this.pos.y - sinP2 * halfWheelbase - sinR2 * halfTrack;
+      const finalYRR = this.pos.y - sinP2 * halfWheelbase + sinR2 * halfTrack;
+      compFL = REST_SAG + (pHFL - finalYFL);
+      compFR = REST_SAG + (pHFR - finalYFR);
+      compRL = REST_SAG + (pHRL - finalYRL);
+      compRR = REST_SAG + (pHRR - finalYRR);
     }
 
     if (jumpedThisFrame) {
@@ -1473,30 +1785,26 @@ export class MonsterTruckGameEngine {
     this.truck.root.rotation.set(this.pitchAngle, this.yaw, this.rollAngle);
     this.truck.chassisGroup.position.y = this.chassisBounce;
 
-    // Independent 4-wheel suspension travel (droops in air, compresses over bumps/landings)
-    this.wheelTravel[0] = THREE.MathUtils.damp(
-      this.wheelTravel[0],
-      THREE.MathUtils.clamp((compFL - REST_SAG) / vehicleScale, -0.38, 0.34),
-      24,
-      dt
+    // Independent 4-wheel suspension travel (droops in air, snaps cleanly above surfaces when climbing)
+    const rawT0 = THREE.MathUtils.clamp((compFL - REST_SAG) / vehicleScale, -0.38, 0.56);
+    const rawT1 = THREE.MathUtils.clamp((compFR - REST_SAG) / vehicleScale, -0.38, 0.56);
+    const rawT2 = THREE.MathUtils.clamp((compRL - REST_SAG) / vehicleScale, -0.38, 0.56);
+    const rawT3 = THREE.MathUtils.clamp((compRR - REST_SAG) / vehicleScale, -0.38, 0.56);
+    this.wheelTravel[0] = Math.max(
+      rawT0,
+      THREE.MathUtils.damp(this.wheelTravel[0], rawT0, 24, dt)
     );
-    this.wheelTravel[1] = THREE.MathUtils.damp(
-      this.wheelTravel[1],
-      THREE.MathUtils.clamp((compFR - REST_SAG) / vehicleScale, -0.38, 0.34),
-      24,
-      dt
+    this.wheelTravel[1] = Math.max(
+      rawT1,
+      THREE.MathUtils.damp(this.wheelTravel[1], rawT1, 24, dt)
     );
-    this.wheelTravel[2] = THREE.MathUtils.damp(
-      this.wheelTravel[2],
-      THREE.MathUtils.clamp((compRL - REST_SAG) / vehicleScale, -0.38, 0.34),
-      24,
-      dt
+    this.wheelTravel[2] = Math.max(
+      rawT2,
+      THREE.MathUtils.damp(this.wheelTravel[2], rawT2, 24, dt)
     );
-    this.wheelTravel[3] = THREE.MathUtils.damp(
-      this.wheelTravel[3],
-      THREE.MathUtils.clamp((compRR - REST_SAG) / vehicleScale, -0.38, 0.34),
-      24,
-      dt
+    this.wheelTravel[3] = Math.max(
+      rawT3,
+      THREE.MathUtils.damp(this.wheelTravel[3], rawT3, 24, dt)
     );
     this.truck.wheelPivots.fl.position.y = this.truck.wheelRadius + this.wheelTravel[0];
     this.truck.wheelPivots.fr.position.y = this.truck.wheelRadius + this.wheelTravel[1];

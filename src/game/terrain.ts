@@ -319,8 +319,8 @@ export function sampleRampAt(
 
     const halfW = ramp.width * 0.5;
     const halfL = ramp.length * 0.5;
-    if (Math.abs(lx) <= halfW && Math.abs(lz) <= halfL) {
-      const t = (lz + halfL) / ramp.length;
+    if (Math.abs(lx) <= halfW + 0.06 && Math.abs(lz) <= halfL + 0.06) {
+      const t = Math.max(0, Math.min(1, (lz + halfL) / ramp.length));
       const baseH = groundHeightAt(ramp.x, ramp.z, mapId);
       // Exact quadratic Bezier matching ExtrudeGeometry shape: P0=0.02, P1=0.36*H, P2=H
       const oneMinusT = 1 - t;
@@ -350,8 +350,16 @@ export function sampleRampAt(
 
 /**
  * Evaluates full drivable surface height including stunt ramps and bridges.
+ * When `maxSupportY` is supplied, elevated ramp/bridge surfaces higher than
+ * `maxSupportY` are ignored so vehicles under a bridge or beside a tall ramp
+ * wall stay on the lower surface instead of snapping upward onto the deck.
  */
-export function surfaceHeightAt(x: number, z: number, mapId: MapId = activeMapId): number {
+export function surfaceHeightAt(
+  x: number,
+  z: number,
+  mapId: MapId = activeMapId,
+  maxSupportY?: number
+): number {
   let h = groundHeightAt(x, z, mapId);
   const ramps = getMapRamps(mapId);
   const bridges = getMapBridges(mapId);
@@ -367,8 +375,8 @@ export function surfaceHeightAt(x: number, z: number, mapId: MapId = activeMapId
 
     const halfW = ramp.width * 0.5;
     const halfL = ramp.length * 0.5;
-    if (Math.abs(lx) <= halfW && Math.abs(lz) <= halfL) {
-      const t = (lz + halfL) / ramp.length;
+    if (Math.abs(lx) <= halfW + 0.06 && Math.abs(lz) <= halfL + 0.06) {
+      const t = Math.max(0, Math.min(1, (lz + halfL) / ramp.length));
       const baseH = groundHeightAt(ramp.x, ramp.z, mapId);
       // Exact quadratic Bezier matching ExtrudeGeometry shape: P0=0.02, P1=0.36*H, P2=H
       const oneMinusT = 1 - t;
@@ -377,7 +385,10 @@ export function surfaceHeightAt(x: number, z: number, mapId: MapId = activeMapId
         2 * oneMinusT * t * (ramp.height * 0.36) +
         t * t * ramp.height;
       const rampSurface = baseH + rampOffset;
-      if (rampSurface > h) {
+      if (
+        rampSurface > h &&
+        (maxSupportY === undefined || rampSurface <= maxSupportY)
+      ) {
         h = rampSurface;
       }
     }
@@ -394,11 +405,14 @@ export function surfaceHeightAt(x: number, z: number, mapId: MapId = activeMapId
 
     const halfW = br.width * 0.5;
     const halfL = br.length * 0.5;
-    if (Math.abs(lx) <= halfW && Math.abs(lz) <= halfL) {
-      const normZ = lz / halfL;
+    if (Math.abs(lx) <= halfW + 0.06 && Math.abs(lz) <= halfL + 0.06) {
+      const normZ = Math.max(-1, Math.min(1, lz / halfL));
       const arch = (1 - normZ * normZ) * 1.25;
       const deckY = br.deckHeight + arch;
-      if (deckY > h) {
+      if (
+        deckY > h &&
+        (maxSupportY === undefined || deckY <= maxSupportY)
+      ) {
         h = deckY;
       }
     }
