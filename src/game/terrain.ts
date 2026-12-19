@@ -283,6 +283,71 @@ export function groundHeightAt(x: number, z: number, mapId: MapId = activeMapId)
   return h;
 }
 
+export interface RampSample {
+  height: number;
+  slope: number;
+  lipSlope: number;
+  upX: number;
+  upZ: number;
+  t: number;
+}
+
+/**
+ * Samples the drivable ramp directly under (x, z), writing surface height,
+ * local Bezier slope, lip slope, uphill unit vector, and normalized progress t.
+ */
+export function sampleRampAt(
+  x: number,
+  z: number,
+  out: RampSample,
+  mapId: MapId = activeMapId
+): boolean {
+  const ramps = getMapRamps(mapId);
+  let found = false;
+  let bestY = -Infinity;
+
+  for (let i = 0; i < ramps.length; i++) {
+    const ramp = ramps[i];
+    const dx = x - ramp.x;
+    const dz = z - ramp.z;
+    // Inverse of Three.js rotation.y = ramp.yaw:
+    // lx = dx*cos - dz*sin, lz = dx*sin + dz*cos
+    const cos = Math.cos(ramp.yaw);
+    const sin = Math.sin(ramp.yaw);
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+
+    const halfW = ramp.width * 0.5;
+    const halfL = ramp.length * 0.5;
+    if (Math.abs(lx) <= halfW && Math.abs(lz) <= halfL) {
+      const t = (lz + halfL) / ramp.length;
+      const baseH = groundHeightAt(ramp.x, ramp.z, mapId);
+      // Exact quadratic Bezier matching ExtrudeGeometry shape: P0=0.02, P1=0.36*H, P2=H
+      const oneMinusT = 1 - t;
+      const rampOffset =
+        oneMinusT * oneMinusT * 0.02 +
+        2 * oneMinusT * t * (ramp.height * 0.36) +
+        t * t * ramp.height;
+      const rampSurface = baseH + rampOffset;
+      if (rampSurface > bestY) {
+        bestY = rampSurface;
+        const dHdt =
+          2 * oneMinusT * (ramp.height * 0.36 - 0.02) +
+          2 * t * (ramp.height - ramp.height * 0.36);
+        out.height = rampSurface;
+        out.slope = dHdt / ramp.length;
+        out.lipSlope = (2 * (ramp.height - ramp.height * 0.36)) / ramp.length;
+        out.upX = sin;
+        out.upZ = cos;
+        out.t = t;
+        found = true;
+      }
+    }
+  }
+
+  return found;
+}
+
 /**
  * Evaluates full drivable surface height including stunt ramps and bridges.
  */
@@ -295,8 +360,8 @@ export function surfaceHeightAt(x: number, z: number, mapId: MapId = activeMapId
     const ramp = ramps[i];
     const dx = x - ramp.x;
     const dz = z - ramp.z;
-    const cos = Math.cos(-ramp.yaw);
-    const sin = Math.sin(-ramp.yaw);
+    const cos = Math.cos(ramp.yaw);
+    const sin = Math.sin(ramp.yaw);
     const lx = dx * cos - dz * sin;
     const lz = dx * sin + dz * cos;
 
@@ -322,8 +387,8 @@ export function surfaceHeightAt(x: number, z: number, mapId: MapId = activeMapId
     const br = bridges[i];
     const dx = x - br.x;
     const dz = z - br.z;
-    const cos = Math.cos(-br.yaw);
-    const sin = Math.sin(-br.yaw);
+    const cos = Math.cos(br.yaw);
+    const sin = Math.sin(br.yaw);
     const lx = dx * cos - dz * sin;
     const lz = dx * sin + dz * cos;
 

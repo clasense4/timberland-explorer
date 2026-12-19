@@ -8,8 +8,10 @@ import {
   createTerrainAndWater,
   getZoneNameAt,
   groundHeightAt,
+  sampleRampAt,
   setActiveTerrainMap,
   surfaceHeightAt,
+  type RampSample,
 } from './terrain';
 import { createProceduralTextures } from './textures';
 import { createMonsterTruck } from './truck';
@@ -28,6 +30,22 @@ import { createWorldProps } from './worldProps';
 const _camDesired = new THREE.Vector3();
 const _camLookTarget = new THREE.Vector3();
 const _forwardVec = new THREE.Vector3();
+const _rampSample: RampSample = {
+  height: 0,
+  slope: 0,
+  lipSlope: 0,
+  upX: 0,
+  upZ: 1,
+  t: 0,
+};
+const _rampSampleLead: RampSample = {
+  height: 0,
+  slope: 0,
+  lipSlope: 0,
+  upX: 0,
+  upZ: 1,
+  t: 0,
+};
 
 interface VehicleSpec {
   scale: number;
@@ -287,6 +305,8 @@ export class MonsterTruckGameEngine {
   private jumpBufferTimer = 0;
   private jumpCooldown = 0;
   private recentClimbVel = 0;
+  private rampLipTimer = 0;
+  private rampLipVel = 0;
   private launchAssistTimer = 0;
   private wasInWater = false;
   private rpm = 850;
@@ -744,6 +764,8 @@ export class MonsterTruckGameEngine {
     this.jumpBufferTimer = 0;
     this.jumpCooldown = 0;
     this.recentClimbVel = 0;
+    this.rampLipTimer = 0;
+    this.rampLipVel = 0;
     this.launchAssistTimer = 0;
     this.starsCollected = 0;
     this.celebrating = false;
@@ -822,6 +844,8 @@ export class MonsterTruckGameEngine {
     this.jumpBufferTimer = 0;
     this.jumpCooldown = 0;
     this.recentClimbVel = 0;
+    this.rampLipTimer = 0;
+    this.rampLipVel = 0;
     this.launchAssistTimer = 0;
     this.celebrating = false;
     this.celebrationTriggered = false;
@@ -1041,6 +1065,10 @@ export class MonsterTruckGameEngine {
       this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - subDt);
       this.jumpCooldown = Math.max(0, this.jumpCooldown - subDt);
       this.launchAssistTimer = Math.max(0, this.launchAssistTimer - subDt);
+      this.rampLipTimer = Math.max(0, this.rampLipTimer - subDt);
+      if (this.rampLipTimer === 0) {
+        this.rampLipVel = 0;
+      }
 
       const sinY = Math.sin(this.yaw);
       const cosY = Math.cos(this.yaw);
@@ -1102,25 +1130,44 @@ export class MonsterTruckGameEngine {
       const frontGrounded = gFL + gFR;
       const rearGrounded = gRL + gRR;
 
-      // Track upward ramp/crest climb velocity with short decay so lip launches keep momentum
-      const frontRiseVel = (frontGroundY - this.prevFrontGroundY) / subDt;
-      const rearRiseVel = (rearGroundY - this.prevRearGroundY) / subDt;
+      // Physically bounded climb velocity (prevents edge/seam discontinuities from spiking launch speed)
+      const absSpdPre = Math.abs(this.speed);
+      const maxPhysicalRiseVel = absSpdPre * 0.72;
       const avgRiseVel = (avgGroundY - this.prevAvgGroundY) / subDt;
-      const activeClimbVel = THREE.MathUtils.clamp(
-        Math.max(avgRiseVel, frontRiseVel * 0.9, rearRiseVel * 0.9),
-        0,
-        22
-      );
+      const smoothRise = avgRiseVel <= Math.max(2.5, maxPhysicalRiseVel * 1.35);
+
+      const leadSign = this.speed >= 0 ? 1 : -1;
+      const leadX = this.pos.x + fx * halfWheelbase * leadSign;
+      const leadZ = this.pos.z + fz * halfWheelbase * leadSign;
+      const centerOnRamp = sampleRampAt(this.pos.x, this.pos.z, _rampSample);
+      const leadOnRamp = sampleRampAt(leadX, leadZ, _rampSampleLead);
+
       if (groundedCount > 0) {
+        let climbVelSample = 0;
+        if (centerOnRamp || leadOnRamp) {
+          const r = leadOnRamp ? _rampSampleLead : _rampSample;
+          const uphillSpeed = fx * this.speed * r.upX + fz * this.speed * r.upZ;
+          if (uphillSpeed > 0.5) {
+            climbVelSample = uphillSpeed * r.slope;
+            // Arm ramp-lip launch only when actually driving fast up the upper portion of a ramp
+            if (r.t > 0.6 && uphillSpeed > 6.5) {
+              this.rampLipVel = Math.max(this.rampLipVel, uphillSpeed * r.lipSlope);
+              this.rampLipTimer = 0.26;
+            }
+          }
+        } else if (smoothRise && absSpdPre > 3.5) {
+          climbVelSample = THREE.MathUtils.clamp(avgRiseVel, 0, maxPhysicalRiseVel);
+        }
+
         this.recentClimbVel = Math.max(
-          this.recentClimbVel * Math.exp(-4.8 * subDt),
-          activeClimbVel
+          this.recentClimbVel * Math.exp(-4.0 * subDt),
+          climbVelSample
         );
-        if (groundedCount >= 2 || activeClimbVel > 1.2) {
+        if (groundedCount >= 2 || (leadOnRamp && climbVelSample > 1.2)) {
           this.coyoteTimer = 0.16;
         }
       } else {
-        this.recentClimbVel *= Math.exp(-5.5 * subDt);
+        this.recentClimbVel *= Math.exp(-5.0 * subDt);
       }
 
       // Manual hydraulic jump with coyote time & jump buffer
@@ -1129,37 +1176,34 @@ export class MonsterTruckGameEngine {
         this.coyoteTimer = 0;
         this.jumpCooldown = 0.28;
         this.launchAssistTimer = Math.max(this.launchAssistTimer, 0.22);
-        const targetJumpVel = spec.jumpVelocity + Math.min(4.2, this.recentClimbVel * 0.35);
-        this.velY = Math.max(this.velY + 2.4, targetJumpVel);
+        const targetJumpVel = spec.jumpVelocity + Math.min(3.5, this.recentClimbVel * 0.35);
+        this.velY = Math.max(this.velY + 2.0, targetJumpVel);
         this.pos.y += 0.08;
-        this.pitchVel = Math.max(this.pitchVel, 1.15);
-        this.chassisBounceVel += 3.2;
+        this.pitchVel = Math.max(this.pitchVel, 1.05);
+        this.chassisBounceVel += 3.0;
         jumpedThisFrame = true;
       }
 
-      // Ramp-lip launch assist: fire when the leading axle clears a ramp lip while climbing fast
-      const frontDrop = this.prevFrontGroundY - frontGroundY;
-      const rearDrop = this.prevRearGroundY - rearGroundY;
-      const clearingLipForward =
-        this.speed > 5.5 && (frontDrop > 0.18 || (frontGrounded === 0 && rearGrounded > 0));
-      const clearingLipReverse =
-        this.speed < -5.5 && (rearDrop > 0.18 || (rearGrounded === 0 && frontGrounded > 0));
+      // Ramp-lip launch assist: strictly proportional to actual uphill ramp speed as leading axle clears lip
       if (
         this.launchAssistTimer <= 0 &&
-        this.recentClimbVel > 2.4 &&
-        (clearingLipForward || clearingLipReverse)
+        this.rampLipTimer > 0 &&
+        !leadOnRamp &&
+        absSpdPre > 6.5 &&
+        this.rampLipVel > 2.0
       ) {
-        const launchVy = Math.max(
-          this.velY,
-          this.recentClimbVel * spec.rampLaunchBoost,
-          Math.abs(this.speed) * 0.34
+        const launchVy = Math.min(
+          18.5,
+          Math.max(this.velY, this.rampLipVel * spec.rampLaunchBoost)
         );
-        this.velY = Math.min(21, launchVy);
+        this.velY = launchVy;
         this.launchAssistTimer = 0.36;
-        this.pitchVel = clearingLipForward
+        this.rampLipTimer = 0;
+        this.rampLipVel = 0;
+        this.pitchVel = this.speed >= 0
           ? Math.max(this.pitchVel, 0.85)
           : Math.min(this.pitchVel, -0.85);
-        this.chassisBounceVel += 1.6;
+        this.chassisBounceVel += 1.4;
       }
 
       // Ground-coupled drive acceleration, rolling/air drag, slope gravity & steering
@@ -1194,8 +1238,35 @@ export class MonsterTruckGameEngine {
       const nFx = -nSinY;
       const nFz = -nCosY;
 
+      const prevPosX = this.pos.x;
+      const prevPosZ = this.pos.z;
       this.pos.x += nFx * this.speed * subDt;
       this.pos.z += nFz * this.speed * subDt;
+
+      // Prevent teleporting onto the tall vertical side/back wall of a ramp
+      const nRx = nCosY;
+      const nRz = -nSinY;
+      let hitRampWall = false;
+      for (let wi = 0; wi < 4; wi++) {
+        const end = wi < 2 ? 1 : -1;
+        const side = wi % 2 === 0 ? -1 : 1;
+        const wx = this.pos.x + nFx * halfWheelbase * end + nRx * halfTrack * side;
+        const wz = this.pos.z + nFz * halfWheelbase * end + nRz * halfTrack * side;
+        if (sampleRampAt(wx, wz, _rampSample) && _rampSample.t > 0.15) {
+          const prevWx = prevPosX + nFx * halfWheelbase * end + nRx * halfTrack * side;
+          const prevWz = prevPosZ + nFz * halfWheelbase * end + nRz * halfTrack * side;
+          const prevWH = surfaceHeightAt(prevWx, prevWz);
+          if (_rampSample.height - prevWH > 0.85 && _rampSample.height - this.pos.y > 0.85) {
+            hitRampWall = true;
+            break;
+          }
+        }
+      }
+      if (hitRampWall) {
+        this.pos.x = prevPosX;
+        this.pos.z = prevPosZ;
+        this.speed *= 0.25;
+      }
 
       // Solid tree & boulder collision (2 passes + inward velocity cancellation)
       const truckRadius = 2.15 * vehicleScale;
@@ -1300,7 +1371,9 @@ export class MonsterTruckGameEngine {
       const penRR = hRR - maxSink - cYRR;
       const maxPen = Math.max(penFL, penFR, penRL, penRR);
 
-      const groundRiseVel = THREE.MathUtils.clamp(avgRiseVel, 0, 18);
+      const groundRiseVel = smoothRise
+        ? THREE.MathUtils.clamp(avgRiseVel, 0, Math.min(18, absSpdPre * 0.68))
+        : 0;
       this.prevAvgGroundY = avgGroundY;
       this.prevFrontGroundY = frontGroundY;
       this.prevRearGroundY = rearGroundY;
@@ -1313,9 +1386,9 @@ export class MonsterTruckGameEngine {
         if (this.velY < 0) {
           // Cushion bump-stop bounce with realistic tire rebound
           this.velY = Math.max(0, -this.velY * 0.14);
-        } else if (groundedCount >= 2 && groundRiseVel > 1.0) {
-          // Ramp/crest upward deflection follows the ramp slope at high speed
-          this.velY = Math.max(this.velY, groundRiseVel * 1.04);
+        } else if (groundedCount >= 2 && groundRiseVel > 1.0 && absSpdPre > 4.0) {
+          // Ramp/crest upward deflection follows the ramp slope proportionally to speed
+          this.velY = Math.max(this.velY, groundRiseVel * 1.02);
         }
         // Align pitch on hard axle bump-stop hits (skip rear nose-down kick during ramp launches)
         if (penFL > 0 || penFR > 0) {
