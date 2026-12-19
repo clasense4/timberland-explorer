@@ -19,12 +19,18 @@ export interface MonsterTruckRig {
     rr: THREE.Group;
   };
   wheelRadius: number;
+  halfTrack?: number;
+  halfWheelbase?: number;
   setPaintColor: (colorId: TruckColorId) => void;
   setLightsNightMode: (isNight: boolean) => void;
+  updateExtras?: (elapsed: number, speed: number) => void;
   dispose: () => void;
 }
 
-export function createMonsterTruck(textures: ProceduralTextureSet): MonsterTruckRig {
+export function createMonsterTruck(
+  textures: ProceduralTextureSet,
+  initialColorId: TruckColorId = 'crimson'
+): MonsterTruckRig {
   const root = new THREE.Group();
   const chassisGroup = new THREE.Group();
   root.add(chassisGroup);
@@ -42,7 +48,7 @@ export function createMonsterTruck(textures: ProceduralTextureSet): MonsterTruck
   };
 
   // Materials with clear roughness/metalness contrast
-  const initialColor = TRUCK_COLORS[0];
+  const initialColor = TRUCK_COLORS.find((c) => c.id === initialColorId) ?? TRUCK_COLORS[0];
   const paintMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: initialColor.hex,

@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ProceduralAudio } from './audio';
+import { createDuneBuggy } from './buggy';
 import {
   WATER_LEVEL,
   WORLD_RADIUS,
   createTerrainAndWater,
   getZoneNameAt,
   groundHeightAt,
+  setActiveTerrainMap,
   surfaceHeightAt,
 } from './terrain';
 import { createProceduralTextures } from './textures';
@@ -15,8 +17,10 @@ import type {
   CameraMode,
   HudSnapshot,
   InputState,
+  MapId,
   TimeOfDay,
   TruckColorId,
+  VehicleType,
 } from './types';
 import { createWorldProps } from './worldProps';
 
@@ -25,7 +29,48 @@ const _camDesired = new THREE.Vector3();
 const _camLookTarget = new THREE.Vector3();
 const _forwardVec = new THREE.Vector3();
 
-const TRUCK_SCALE = 0.75;
+interface VehicleSpec {
+  scale: number;
+  maxSpeed: number;
+  boostMaxSpeed: number;
+  accel: number;
+  boostAccel: number;
+  reverseMax: number;
+  turnRate: number;
+  restSag: number;
+  maxComp: number;
+  hoodHeight: number;
+  rollFactor: number;
+}
+
+const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
+  truck: {
+    scale: 0.75,
+    maxSpeed: 24,
+    boostMaxSpeed: 36,
+    accel: 22,
+    boostAccel: 36,
+    reverseMax: -12,
+    turnRate: 2.55,
+    restSag: 0.26,
+    maxComp: 0.54,
+    hoodHeight: 2.75,
+    rollFactor: 3.2,
+  },
+  buggy: {
+    scale: 0.86,
+    maxSpeed: 31,
+    boostMaxSpeed: 45,
+    accel: 32,
+    boostAccel: 50,
+    reverseMax: -15,
+    turnRate: 3.15,
+    restSag: 0.21,
+    maxComp: 0.44,
+    hoodHeight: 2.05,
+    rollFactor: 2.1,
+  },
+};
 
 interface SkyPreset {
   bg: number;
@@ -78,6 +123,49 @@ const SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
     isNight: true,
   },
 };
+
+const CANYON_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
+  morning: {
+    bg: 0x89ccf0,
+    fog: 0xeed4b5,
+    fogDensity: 0.0019,
+    sunColor: 0xffe8bd,
+    sunIntensity: 2.35,
+    sunPos: [82, 118, 52],
+    hemiSky: 0x9be0ff,
+    hemiGround: 0x9c5a34,
+    hemiIntensity: 0.98,
+    isNight: false,
+  },
+  sunset: {
+    bg: 0xe9724c,
+    fog: 0xd96b43,
+    fogDensity: 0.0024,
+    sunColor: 0xff9f5a,
+    sunIntensity: 2.4,
+    sunPos: [-120, 36, -65],
+    hemiSky: 0xffb587,
+    hemiGround: 0x5c2d1f,
+    hemiIntensity: 0.86,
+    isNight: false,
+  },
+  starlight: {
+    bg: 0x101830,
+    fog: 0x18203c,
+    fogDensity: 0.0026,
+    sunColor: 0xa5c4ff,
+    sunIntensity: 1.12,
+    sunPos: [58, 92, -68],
+    hemiSky: 0x506aa3,
+    hemiGround: 0x3b221a,
+    hemiIntensity: 0.68,
+    isNight: true,
+  },
+};
+
+function getSkyPreset(mapId: MapId, timeOfDay: TimeOfDay): SkyPreset {
+  return (mapId === 'canyon' ? CANYON_SKY_PRESETS : SKY_PRESETS)[timeOfDay];
+}
 
 interface ParticleItem {
   active: boolean;
@@ -204,6 +292,9 @@ export class MonsterTruckGameEngine {
   };
   private cameraMode: CameraMode = 'chase';
   private timeOfDay: TimeOfDay = 'morning';
+  private mapId: MapId = 'timberland';
+  private vehicleType: VehicleType = 'truck';
+  private truckColor: TruckColorId = 'crimson';
   private starsCollected = 0;
   private helperMode = false;
   private helperArrowGroup: THREE.Group;
@@ -274,7 +365,8 @@ export class MonsterTruckGameEngine {
 
     // 3. Scene, Environment Map (RoomEnvironment), Fog, Camera
     this.scene = new THREE.Scene();
-    const initialPreset = SKY_PRESETS[this.timeOfDay];
+    setActiveTerrainMap(this.mapId);
+    const initialPreset = getSkyPreset(this.mapId, this.timeOfDay);
     this.scene.background = new THREE.Color(initialPreset.bg);
     this.fog = new THREE.FogExp2(initialPreset.fog, initialPreset.fogDensity);
     this.scene.fog = this.fog;
@@ -315,17 +407,16 @@ export class MonsterTruckGameEngine {
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.textures = createProceduralTextures(maxAniso);
 
-    this.terrainRig = createTerrainAndWater(this.textures);
+    this.terrainRig = createTerrainAndWater(this.textures, this.mapId);
     this.scene.add(this.terrainRig.group);
 
-    this.truck = createMonsterTruck(this.textures);
-    this.truck.root.scale.setScalar(TRUCK_SCALE);
+    this.truck = this.buildVehicle(this.vehicleType, this.truckColor);
     this.pos.y = surfaceHeightAt(this.pos.x, this.pos.z);
     this.prevAvgGroundY = this.pos.y;
     this.truck.root.position.copy(this.pos);
     this.scene.add(this.truck.root);
 
-    this.worldProps = createWorldProps(this.textures);
+    this.worldProps = createWorldProps(this.textures, this.mapId);
     this.scene.add(this.worldProps.group);
 
     // 6. Particle Pool, Water Ripple Pool & Sky Firework Pool Setup
@@ -546,13 +637,87 @@ export class MonsterTruckGameEngine {
     }
   }
 
+  private buildVehicle(type: VehicleType, color: TruckColorId): ReturnType<typeof createMonsterTruck> {
+    const spec = VEHICLE_SPECS[type];
+    const rig =
+      type === 'buggy'
+        ? createDuneBuggy(this.textures, color)
+        : createMonsterTruck(this.textures, color);
+    rig.root.scale.setScalar(spec.scale);
+    rig.setLightsNightMode(getSkyPreset(this.mapId, this.timeOfDay).isNight);
+    return rig;
+  }
+
   public setTruckColor(colorId: TruckColorId): void {
+    this.truckColor = colorId;
     this.truck.setPaintColor(colorId);
+  }
+
+  public setVehicleType(type: VehicleType): void {
+    if (type === this.vehicleType) return;
+    this.vehicleType = type;
+
+    this.scene.remove(this.truck.root);
+    this.truck.dispose();
+
+    this.truck = this.buildVehicle(type, this.truckColor);
+    this.truck.root.position.copy(this.pos);
+    this.truck.root.rotation.order = 'YXZ';
+    this.truck.root.rotation.set(this.pitchAngle, this.yaw, this.rollAngle);
+    this.scene.add(this.truck.root);
+
+    // Subtle hop so the vehicle swap feels tactile
+    this.chassisBounceVel = 2.2;
+    this.emitHud();
+  }
+
+  public setMap(mapId: MapId): void {
+    if (mapId === this.mapId) return;
+    this.mapId = mapId;
+    setActiveTerrainMap(mapId);
+
+    // Dispose and rebuild terrain + world props for the new map
+    this.scene.remove(this.terrainRig.group);
+    this.terrainRig.dispose();
+    this.scene.remove(this.worldProps.group);
+    this.worldProps.dispose();
+
+    this.terrainRig = createTerrainAndWater(this.textures, mapId);
+    this.scene.add(this.terrainRig.group);
+    this.worldProps = createWorldProps(this.textures, mapId);
+    this.scene.add(this.worldProps.group);
+
+    // Apply matching sky & lighting palette
+    this.setTimeOfDay(this.timeOfDay);
+
+    // Respawn vehicle cleanly at the new map's home clearing
+    const spawnY = surfaceHeightAt(0, 8, mapId);
+    this.pos.set(0, spawnY + 0.8, 8);
+    this.yaw = 0;
+    this.velY = 0;
+    this.speed = 0;
+    this.pitchAngle = 0;
+    this.pitchVel = 0;
+    this.rollAngle = 0;
+    this.rollVel = 0;
+    this.wheelTravel = [0, 0, 0, 0];
+    this.chassisBounce = 0.2;
+    this.chassisBounceVel = 0;
+    this.airborne = false;
+    this.airTime = 0;
+    this.peakFallVel = 0;
+    this.prevAvgGroundY = spawnY;
+    this.starsCollected = 0;
+    this.celebrating = false;
+    this.celebrationTriggered = false;
+    this.fireworkShowTimer = 0;
+    this.recenterCamera();
+    this.emitHud();
   }
 
   public setTimeOfDay(presetKey: TimeOfDay): void {
     this.timeOfDay = presetKey;
-    const p = SKY_PRESETS[presetKey];
+    const p = getSkyPreset(this.mapId, presetKey);
     (this.scene.background as THREE.Color).setHex(p.bg);
     this.fog.color.setHex(p.fog);
     this.fog.density = p.fogDensity;
@@ -579,8 +744,8 @@ export class MonsterTruckGameEngine {
   }
 
   public honk(): void {
-    this.audio.playHorn();
-    this.chassisBounceVel += 2.2;
+    this.audio.playHorn(this.vehicleType);
+    this.chassisBounceVel += this.vehicleType === 'buggy' ? 1.5 : 2.2;
     const reacted = this.worldProps.reactAnimalsToTruck(this.pos.x, this.pos.z, true);
     if (reacted) {
       this.audio.playAnimalChirp(reacted);
@@ -655,6 +820,10 @@ export class MonsterTruckGameEngine {
       p.r = 0.78;
       p.g = 0.95;
       p.b = 1.0;
+    } else if (this.mapId === 'canyon') {
+      p.r = 0.88;
+      p.g = 0.68;
+      p.b = 0.44;
     } else {
       p.r = 0.78;
       p.g = 0.68;
@@ -792,21 +961,23 @@ export class MonsterTruckGameEngine {
   }
 
   private updatePhysics(dt: number): void {
+    const spec = VEHICLE_SPECS[this.vehicleType];
+    const vehicleScale = spec.scale;
     const GRAVITY = 19.6;
-    const REST_SAG = 0.26;
-    const MAX_COMP = 0.54;
+    const REST_SAG = spec.restSag;
+    const MAX_COMP = spec.maxComp;
     const SPRING_K = (GRAVITY * 0.25) / REST_SAG;
     const DAMPER_COMP = 2.4;
     const DAMPER_REBOUND = 3.1;
-    const halfTrack = 1.62 * TRUCK_SCALE;
-    const halfWheelbase = 1.78 * TRUCK_SCALE;
+    const halfTrack = (this.truck.halfTrack ?? 1.62) * vehicleScale;
+    const halfWheelbase = (this.truck.halfWheelbase ?? 1.78) * vehicleScale;
 
-    const maxSpeed = this.input.boost ? 36 : 24;
-    const accel = this.input.boost ? 36 : 22;
-    const reverseMax = -12;
+    const maxSpeed = this.input.boost ? spec.boostMaxSpeed : spec.maxSpeed;
+    const accel = this.input.boost ? spec.boostAccel : spec.accel;
+    const reverseMax = spec.reverseMax;
 
     const targetSteer = (this.input.left ? 1 : 0) - (this.input.right ? 1 : 0);
-    this.steerAngle = THREE.MathUtils.damp(this.steerAngle, targetSteer * 0.46, 10, dt);
+    this.steerAngle = THREE.MathUtils.damp(this.steerAngle, targetSteer * 0.46, this.vehicleType === 'buggy' ? 12 : 10, dt);
 
     const subSteps = Math.max(1, Math.ceil(dt / 0.016));
     const subDt = dt / subSteps;
@@ -903,7 +1074,7 @@ export class MonsterTruckGameEngine {
       const speedFactor = Math.min(1, Math.abs(this.speed) / 4.2);
       const turnDir = this.speed >= -0.2 ? 1 : -1;
       const steerTraction = groundedCount > 0 ? 0.3 + 0.7 * groundedRatio : 0.05;
-      this.yaw += this.steerAngle * 2.55 * speedFactor * turnDir * steerTraction * subDt;
+      this.yaw += this.steerAngle * spec.turnRate * speedFactor * turnDir * steerTraction * subDt;
 
       const nSinY = Math.sin(this.yaw);
       const nCosY = Math.cos(this.yaw);
@@ -914,11 +1085,12 @@ export class MonsterTruckGameEngine {
       this.pos.z += nFz * this.speed * subDt;
 
       // Solid tree & boulder collision (2 passes + inward velocity cancellation)
-      const truckRadius = 2.15 * TRUCK_SCALE;
+      const truckRadius = 2.15 * vehicleScale;
       const obs = this.worldProps.obstacles;
       for (let pass = 0; pass < 2; pass++) {
         for (let i = 0; i < obs.length; i++) {
           const o = obs[i];
+          if (o.topY !== undefined && this.pos.y >= o.topY - 0.2) continue;
           const dx = this.pos.x - o.x;
           const dz = this.pos.z - o.z;
           const minD = truckRadius + o.radius;
@@ -985,7 +1157,7 @@ export class MonsterTruckGameEngine {
       if (Math.abs(this.pitchAngle) >= 0.559) this.pitchVel *= 0.4;
 
       const rawRollForce = (fFR + fRR) - (fFL + fRL);
-      const turnCentrifugalRoll = -this.steerAngle * (this.speed / 24) * 3.2 * groundedRatio;
+      const turnCentrifugalRoll = -this.steerAngle * (this.speed / spec.maxSpeed) * spec.rollFactor * groundedRatio;
       const rollAccel = rawRollForce * 0.48 + turnCentrifugalRoll - this.rollVel * (groundedCount > 0 ? 5.8 : 2.2);
       this.rollVel += rollAccel * subDt;
       this.rollAngle = THREE.MathUtils.clamp(this.rollAngle + this.rollVel * subDt, -0.42, 0.42);
@@ -1084,25 +1256,25 @@ export class MonsterTruckGameEngine {
     // Independent 4-wheel suspension travel (droops in air, compresses over bumps/landings)
     this.wheelTravel[0] = THREE.MathUtils.damp(
       this.wheelTravel[0],
-      THREE.MathUtils.clamp((compFL - REST_SAG) / TRUCK_SCALE, -0.38, 0.34),
+      THREE.MathUtils.clamp((compFL - REST_SAG) / vehicleScale, -0.38, 0.34),
       24,
       dt
     );
     this.wheelTravel[1] = THREE.MathUtils.damp(
       this.wheelTravel[1],
-      THREE.MathUtils.clamp((compFR - REST_SAG) / TRUCK_SCALE, -0.38, 0.34),
+      THREE.MathUtils.clamp((compFR - REST_SAG) / vehicleScale, -0.38, 0.34),
       24,
       dt
     );
     this.wheelTravel[2] = THREE.MathUtils.damp(
       this.wheelTravel[2],
-      THREE.MathUtils.clamp((compRL - REST_SAG) / TRUCK_SCALE, -0.38, 0.34),
+      THREE.MathUtils.clamp((compRL - REST_SAG) / vehicleScale, -0.38, 0.34),
       24,
       dt
     );
     this.wheelTravel[3] = THREE.MathUtils.damp(
       this.wheelTravel[3],
-      THREE.MathUtils.clamp((compRR - REST_SAG) / TRUCK_SCALE, -0.38, 0.34),
+      THREE.MathUtils.clamp((compRR - REST_SAG) / vehicleScale, -0.38, 0.34),
       24,
       dt
     );
@@ -1111,7 +1283,7 @@ export class MonsterTruckGameEngine {
     this.truck.wheelPivots.rl.position.y = this.truck.wheelRadius + this.wheelTravel[2];
     this.truck.wheelPivots.rr.position.y = this.truck.wheelRadius + this.wheelTravel[3];
 
-    const scaledWheelR = this.truck.wheelRadius * TRUCK_SCALE;
+    const scaledWheelR = this.truck.wheelRadius * vehicleScale;
     if (groundedCount > 0) {
       this.wheelSpin -= (this.speed / scaledWheelR) * dt;
     } else if (this.input.forward) {
@@ -1130,7 +1302,7 @@ export class MonsterTruckGameEngine {
 
     const shadowScale = Math.max(0.55, 1 - heightAboveGround * 0.08);
     this.truck.contactShadow.scale.set(shadowScale, 1, shadowScale);
-    this.truck.contactShadow.position.y = 0.05 - heightAboveGround / TRUCK_SCALE;
+    this.truck.contactShadow.position.y = 0.05 - heightAboveGround / vehicleScale;
     const shadowMat = this.truck.contactShadow.material as THREE.MeshBasicMaterial;
     shadowMat.opacity = Math.max(0.1, 0.55 - heightAboveGround * 0.08);
 
@@ -1200,8 +1372,8 @@ export class MonsterTruckGameEngine {
     this.particleEmitTimer += dt;
     if (groundedCount > 0 && absSpeed > (inWater ? 1.2 : 3.5) && this.particleEmitTimer > (inWater ? 0.036 : 0.045)) {
       this.particleEmitTimer = 0;
-      const rearDist = 1.8 * TRUCK_SCALE;
-      const sideDist = 1.5 * TRUCK_SCALE;
+      const rearDist = 1.8 * vehicleScale;
+      const sideDist = 1.5 * vehicleScale;
       const rearLx = this.pos.x - fx * rearDist - rx * sideDist;
       const rearLz = this.pos.z - fz * rearDist - rz * sideDist;
       const rearRx = this.pos.x - fx * rearDist + rx * sideDist;
@@ -1220,7 +1392,7 @@ export class MonsterTruckGameEngine {
 
     // Smashable Props (crates, hay bales, traffic cones)
     const smashables = this.worldProps.smashables;
-    const hitRadius = 2.1 * TRUCK_SCALE;
+    const hitRadius = 2.1 * vehicleScale;
     for (let i = 0; i < smashables.length; i++) {
       const sp = smashables[i];
       if (sp.smashed) continue;
@@ -1274,9 +1446,10 @@ export class MonsterTruckGameEngine {
     }
 
     this.audio.updateEngine(
-      absSpeed / 24,
+      absSpeed / spec.maxSpeed,
       this.input.forward || this.input.backward,
-      this.input.boost
+      this.input.boost,
+      this.vehicleType
     );
   }
 
@@ -1289,14 +1462,15 @@ export class MonsterTruckGameEngine {
     if (this.cameraMode === 'hood') {
       const truckSin = Math.sin(this.yaw);
       const truckCos = Math.cos(this.yaw);
+      const hoodH = VEHICLE_SPECS[this.vehicleType].hoodHeight;
       _camDesired.set(
         this.pos.x - truckSin * 0.35,
-        this.pos.y + 2.75,
+        this.pos.y + hoodH,
         this.pos.z - truckCos * 0.35
       );
       _camLookTarget.set(
         this.pos.x + _forwardVec.x * 18.0,
-        this.pos.y + 2.1 - Math.sin(this.orbitPitchOffset) * 8.0,
+        this.pos.y + (hoodH - 0.65) - Math.sin(this.orbitPitchOffset) * 8.0,
         this.pos.z + _forwardVec.z * 18.0
       );
     } else {
@@ -1336,7 +1510,7 @@ export class MonsterTruckGameEngine {
       this.camera.updateProjectionMatrix();
     }
 
-    const p = SKY_PRESETS[this.timeOfDay];
+    const p = getSkyPreset(this.mapId, this.timeOfDay);
     this.sunLight.position.set(
       this.pos.x + p.sunPos[0],
       this.pos.y + p.sunPos[1],
@@ -1370,6 +1544,8 @@ export class MonsterTruckGameEngine {
       uncollectedStars,
       celebrating: this.celebrating,
       helperMode: this.helperMode,
+      mapId: this.mapId,
+      vehicleType: this.vehicleType,
     });
   }
 
@@ -1414,6 +1590,7 @@ export class MonsterTruckGameEngine {
 
     this.updatePhysics(dt);
     this.updateParticles(dt);
+    this.truck.updateExtras?.(elapsed, this.speed);
     this.worldProps.update(elapsed, dt, this.timeOfDay === 'starlight', this.helperMode);
 
     // Update 3D floating guide arrow when Helper Mode is active

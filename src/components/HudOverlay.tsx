@@ -3,10 +3,12 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
+  Car,
   ChevronDown,
   ChevronUp,
   Compass,
   Gamepad2,
+  MapPin,
   Megaphone,
   RotateCcw,
   Sparkles,
@@ -17,23 +19,31 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  MAP_OPTIONS,
   TRUCK_COLORS,
+  VEHICLE_OPTIONS,
   type CameraMode,
   type HudSnapshot,
   type InputState,
+  type MapId,
   type TimeOfDay,
   type TruckColorId,
+  type VehicleType,
 } from '../game/types';
 import { BigMapModal } from './BigMapModal';
 import { MiniMapRadar } from './MiniMapRadar';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
+  mapId: MapId;
+  vehicleType: VehicleType;
   truckColor: TruckColorId;
   timeOfDay: TimeOfDay;
   cameraMode: CameraMode;
   muted: boolean;
   bigMapOpen: boolean;
+  onSelectMap: (mapId: MapId) => void;
+  onSelectVehicle: (vehicleType: VehicleType) => void;
   onSelectColor: (color: TruckColorId) => void;
   onSelectTimeOfDay: (time: TimeOfDay) => void;
   onSelectCamera: (mode: CameraMode) => void;
@@ -152,11 +162,15 @@ const TachometerGauge: React.FC<{ rpm: number; speedKmh: number }> = ({ rpm, spe
 
 export const HudOverlay: React.FC<HudOverlayProps> = ({
   hud,
+  mapId,
+  vehicleType,
   truckColor,
   timeOfDay,
   cameraMode,
   muted,
   bigMapOpen,
+  onSelectMap,
+  onSelectVehicle,
   onSelectColor,
   onSelectTimeOfDay,
   onSelectCamera,
@@ -252,7 +266,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           >
             <div className="min-w-0">
               <h1 className="font-display truncate text-xs font-bold tracking-tight text-stone-50 sm:text-sm lg:text-base">
-                Timberland Explorer
+                {MAP_OPTIONS.find((m) => m.id === mapId)?.title ?? 'Timberland Explorer'}
               </h1>
               <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-stone-300 sm:text-xs">
                 <span className="max-w-[92px] truncate font-medium text-amber-300 sm:max-w-[140px]">
@@ -354,6 +368,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
 
           <MiniMapRadar
+            mapId={mapId}
             truckX={hud.truckX}
             truckZ={hud.truckZ}
             truckYaw={hud.truckYaw}
@@ -511,11 +526,55 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               className="pointer-events-auto w-full max-w-[940px] rounded-2xl border border-white/15 px-4 py-3 shadow-2xl"
               style={{ backgroundColor: 'rgba(15, 24, 19, 0.88)' }}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                {/* Truck Paint Color Swatches */}
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                {/* Map Switcher */}
+                <div className="flex items-center gap-1 rounded-lg bg-black/35 p-1">
+                  <MapPin className="mx-1 h-3.5 w-3.5 shrink-0 text-amber-300" />
+                  {MAP_OPTIONS.map((m) => {
+                    const active = mapId === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => onSelectMap(m.id)}
+                        className={`min-h-[30px] rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                          active
+                            ? 'bg-emerald-500 text-stone-950'
+                            : 'text-stone-300 hover:text-white'
+                        }`}
+                      >
+                        {m.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Vehicle Switcher */}
+                <div className="flex items-center gap-1 rounded-lg bg-black/35 p-1">
+                  <Car className="mx-1 h-3.5 w-3.5 shrink-0 text-sky-300" />
+                  {VEHICLE_OPTIONS.map((v) => {
+                    const active = vehicleType === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => onSelectVehicle(v.id)}
+                        className={`min-h-[30px] rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                          active
+                            ? 'bg-sky-400 text-stone-950'
+                            : 'text-stone-300 hover:text-white'
+                        }`}
+                      >
+                        {v.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Vehicle Paint Color Swatches */}
+                <div className="flex items-center gap-1.5">
                   <span className="text-xs font-semibold text-stone-300 whitespace-nowrap">
-                    Truck Color
+                    Color
                   </span>
                   <div className="flex items-center gap-1.5">
                     {TRUCK_COLORS.map((c) => {
@@ -619,6 +678,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
       <BigMapModal
         open={bigMapOpen}
+        mapId={mapId}
+        vehicleType={vehicleType}
         truckX={hud.truckX}
         truckZ={hud.truckZ}
         truckYaw={hud.truckYaw}

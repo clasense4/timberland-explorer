@@ -5,14 +5,18 @@ import type {
   CameraMode,
   HudSnapshot,
   InputState,
+  MapId,
   TimeOfDay,
   TruckColorId,
+  VehicleType,
 } from './game/types';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<MonsterTruckGameEngine | null>(null);
 
+  const [mapId, setMapId] = useState<MapId>('timberland');
+  const [vehicleType, setVehicleType] = useState<VehicleType>('truck');
   const [truckColor, setTruckColor] = useState<TruckColorId>('crimson');
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('morning');
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
@@ -34,6 +38,8 @@ export default function App() {
     uncollectedStars: [],
     celebrating: false,
     helperMode: false,
+    mapId: 'timberland',
+    vehicleType: 'truck',
   });
 
   useEffect(() => {
@@ -92,6 +98,16 @@ export default function App() {
       engine.dispose();
       engineRef.current = null;
     };
+  }, []);
+
+  const handleSelectMap = useCallback((nextMap: MapId) => {
+    setMapId(nextMap);
+    engineRef.current?.setMap(nextMap);
+  }, []);
+
+  const handleSelectVehicle = useCallback((nextVehicle: VehicleType) => {
+    setVehicleType(nextVehicle);
+    engineRef.current?.setVehicleType(nextVehicle);
   }, []);
 
   const handleSelectColor = useCallback((color: TruckColorId) => {
@@ -168,11 +184,15 @@ export default function App() {
 
       <HudOverlay
         hud={hud}
+        mapId={mapId}
+        vehicleType={vehicleType}
         truckColor={truckColor}
         timeOfDay={timeOfDay}
         cameraMode={cameraMode}
         muted={muted}
         bigMapOpen={bigMapOpen}
+        onSelectMap={handleSelectMap}
+        onSelectVehicle={handleSelectVehicle}
         onSelectColor={handleSelectColor}
         onSelectTimeOfDay={handleSelectTime}
         onSelectCamera={handleSelectCamera}

@@ -15,6 +15,43 @@ export const TRUCK_COLORS: TruckColorOption[] = [
   { id: 'sunburst', label: 'Sunburst Gold', hex: '#eab308', accentHex: '#f97316' },
 ];
 
+export type MapId = 'timberland' | 'canyon';
+
+export interface MapOption {
+  id: MapId;
+  label: string;
+  title: string;
+  shortLabel: string;
+}
+
+export const MAP_OPTIONS: MapOption[] = [
+  {
+    id: 'timberland',
+    label: 'Timberland Valley',
+    title: 'Timberland Explorer',
+    shortLabel: 'Forest',
+  },
+  {
+    id: 'canyon',
+    label: 'Red Rock Canyon',
+    title: 'Red Rock Canyon',
+    shortLabel: 'Canyon',
+  },
+];
+
+export type VehicleType = 'truck' | 'buggy';
+
+export interface VehicleOption {
+  id: VehicleType;
+  label: string;
+  shortLabel: string;
+}
+
+export const VEHICLE_OPTIONS: VehicleOption[] = [
+  { id: 'truck', label: 'Monster Truck', shortLabel: 'Truck' },
+  { id: 'buggy', label: 'Dune Buggy', shortLabel: 'Buggy' },
+];
+
 export type TimeOfDay = 'morning' | 'sunset' | 'starlight';
 
 export type CameraMode = 'chase' | 'wide' | 'hood';
@@ -43,6 +80,8 @@ export interface HudSnapshot {
   uncollectedStars: { x: number; z: number }[];
   celebrating: boolean;
   helperMode: boolean;
+  mapId: MapId;
+  vehicleType: VehicleType;
 }
 
 export interface RampSpec {
@@ -67,4 +106,11 @@ export interface ObstacleCircle {
   x: number;
   z: number;
   radius: number;
+  topY?: number;
+}
+
+export interface ZoneLabel {
+  name: string;
+  x: number;
+  z: number;
 }

@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import {
-  BRIDGES,
-  RAMPS,
   WATER_LEVEL,
   WORLD_RADIUS,
   creekSignedDistance,
+  getMapBridges,
+  getMapRamps,
   groundHeightAt,
   surfaceHeightAt,
   trailFactorAt,
 } from './terrain';
 import type { ProceduralTextureSet } from './textures';
-import type { ObstacleCircle } from './types';
+import type { MapId, ObstacleCircle } from './types';
 
 export interface CollectibleStar {
   id: number;
@@ -92,24 +92,34 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function isNearFeature(x: number, z: number): boolean {
-  if (Math.hypot(x, z) < 28) return true;
-  if (Math.hypot(x + 150, z + 150) < 20) return true;
-  if (trailFactorAt(x, z) > 0.25) return true;
-  for (const r of RAMPS) {
+function isNearFeature(x: number, z: number, mapId: MapId): boolean {
+  if (Math.hypot(x, z) < 30) return true;
+  if (mapId === 'canyon') {
+    if (Math.hypot(x + 145, z + 145) < 24) return true; // Mesa Outpost
+    if (Math.hypot(x - 205, z - 140) < 26) return true; // Sunstone Arch
+  } else {
+    if (Math.hypot(x + 150, z + 150) < 20) return true;
+  }
+  if (trailFactorAt(x, z, mapId) > 0.25) return true;
+  for (const r of getMapRamps(mapId)) {
     if (Math.hypot(x - r.x, z - r.z) < 16) return true;
   }
-  for (const b of BRIDGES) {
+  for (const b of getMapBridges(mapId)) {
     if (Math.hypot(x - b.x, z - b.z) < 22) return true;
   }
   return false;
 }
 
-export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig {
+export function createWorldProps(
+  textures: ProceduralTextureSet,
+  mapId: MapId = 'timberland'
+): WorldPropsRig {
+  const isCanyon = mapId === 'canyon';
   const group = new THREE.Group();
   const obstacles: ObstacleCircle[] = [];
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
+  let windmillBladePivot: THREE.Group | null = null;
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -120,8 +130,355 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
     return m;
   };
 
-  const rand = mulberry32(20261114);
+  const rand = mulberry32(isCanyon ? 20260704 : 20261114);
+  const dummy = new THREE.Object3D();
+  const colorTmp = new THREE.Color();
 
+  if (isCanyon) {
+    // =========================================================================
+    // 1. Desert Saguaro Cacti (Instanced composite trunk + arms)
+    // =========================================================================
+    const CACTUS_COUNT = 290;
+    const cactusTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.46, 0.56, 4.6, 8));
+    cactusTrunkGeo.translate(0, 2.3, 0);
+    const cactusCapGeo = trackGeo(new THREE.SphereGeometry(0.46, 8, 6));
+    cactusCapGeo.translate(0, 4.6, 0);
+    const armVertGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.36, 2.1, 7));
+    armVertGeo.translate(1.12, 3.3, 0);
+    const armJointGeo = trackGeo(new THREE.CylinderGeometry(0.34, 0.36, 1.15, 7));
+    armJointGeo.rotateZ(Math.PI / 2);
+    armJointGeo.translate(0.62, 2.35, 0);
+    const armLeftGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.33, 1.75, 7));
+    armLeftGeo.translate(-1.05, 3.7, 0);
+    const armLeftJointGeo = trackGeo(new THREE.CylinderGeometry(0.3, 0.32, 1.05, 7));
+    armLeftJointGeo.rotateZ(Math.PI / 2);
+    armLeftJointGeo.translate(-0.58, 2.9, 0);
+
+    const cactusMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.86,
+        metalness: 0.02,
+      })
+    );
+
+    const cTrunks = new THREE.InstancedMesh(cactusTrunkGeo, cactusMat, CACTUS_COUNT);
+    const cCaps = new THREE.InstancedMesh(cactusCapGeo, cactusMat, CACTUS_COUNT);
+    const cArmR = new THREE.InstancedMesh(armVertGeo, cactusMat, CACTUS_COUNT);
+    const cJointR = new THREE.InstancedMesh(armJointGeo, cactusMat, CACTUS_COUNT);
+    const cArmL = new THREE.InstancedMesh(armLeftGeo, cactusMat, CACTUS_COUNT);
+    const cJointL = new THREE.InstancedMesh(armLeftJointGeo, cactusMat, CACTUS_COUNT);
+
+    [cTrunks, cCaps, cArmR, cJointR, cArmL, cJointL].forEach((m) => {
+      m.castShadow = true;
+      m.receiveShadow = true;
+    });
+
+    let placedCacti = 0;
+    let attempts = 0;
+    while (placedCacti < CACTUS_COUNT && attempts < 6000) {
+      attempts++;
+      const angle = rand() * Math.PI * 2;
+      const dist = 34 + Math.sqrt(rand()) * 340;
+      const x = Math.cos(angle) * dist;
+      const z = Math.sin(angle) * dist;
+      if (isNearFeature(x, z, mapId)) continue;
+      if (creekSignedDistance(x, z, mapId) < 15) continue;
+      const y = groundHeightAt(x, z, mapId);
+      if (y < WATER_LEVEL + 0.6 || y > 24) continue;
+
+      const s = 0.72 + rand() * 0.65;
+      const sy = s * (0.85 + rand() * 0.35);
+      dummy.position.set(x, y - 0.15, z);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.scale.set(s, sy, s);
+      dummy.updateMatrix();
+
+      cTrunks.setMatrixAt(placedCacti, dummy.matrix);
+      cCaps.setMatrixAt(placedCacti, dummy.matrix);
+      cArmR.setMatrixAt(placedCacti, dummy.matrix);
+      cJointR.setMatrixAt(placedCacti, dummy.matrix);
+      cArmL.setMatrixAt(placedCacti, dummy.matrix);
+      cJointL.setMatrixAt(placedCacti, dummy.matrix);
+
+      colorTmp.setRGB(0.2 + rand() * 0.08, 0.42 + rand() * 0.14, 0.18 + rand() * 0.06, THREE.SRGBColorSpace);
+      [cTrunks, cCaps, cArmR, cJointR, cArmL, cJointL].forEach((m) => m.setColorAt(placedCacti, colorTmp));
+      obstacles.push({
+        x,
+        z,
+        radius: Math.max(0.85, 0.95 * s),
+        topY: y - 0.15 + 5.06 * sy,
+      });
+      placedCacti++;
+    }
+
+    [cTrunks, cCaps, cArmR, cJointR, cArmL, cJointL].forEach((m) => {
+      m.count = placedCacti;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+      group.add(m);
+    });
+
+    // =========================================================================
+    // 2. Oasis Date Palms flanking Mirage Oasis & western spring
+    // =========================================================================
+    const PALM_COUNT = 85;
+    const palmTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.26, 0.44, 7.6, 7));
+    palmTrunkGeo.translate(0, 3.8, 0);
+    const frondGeo = trackGeo(new THREE.ConeGeometry(1.15, 4.2, 5));
+    frondGeo.scale(0.65, 1.0, 0.16);
+    frondGeo.rotateX(Math.PI * 0.6);
+    frondGeo.translate(0, 0.1, 1.9);
+
+    const palmTrunkMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.barkMap,
+        color: 0x9b6b43,
+        roughness: 0.92,
+      })
+    );
+    const palmFrondMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.78,
+        side: THREE.DoubleSide,
+      })
+    );
+
+    const palmTrunks = new THREE.InstancedMesh(palmTrunkGeo, palmTrunkMat, PALM_COUNT);
+    palmTrunks.castShadow = true;
+    palmTrunks.receiveShadow = true;
+
+    let placedPalms = 0;
+    attempts = 0;
+    while (placedPalms < PALM_COUNT && attempts < 3600) {
+      attempts++;
+      const x = (rand() - 0.5) * 560;
+      const z = (rand() - 0.5) * 520;
+      if (isNearFeature(x, z, mapId)) continue;
+      const washD = creekSignedDistance(x, z, mapId);
+      if (washD < 9 || washD > 38) continue;
+      const y = groundHeightAt(x, z, mapId);
+      if (y < WATER_LEVEL + 0.35 || y > 8) continue;
+
+      const s = 0.85 + rand() * 0.45;
+      const leanX = (rand() - 0.5) * 0.22;
+      const leanZ = (rand() - 0.5) * 0.22;
+      const rotY = rand() * Math.PI * 2;
+      dummy.position.set(x, y - 0.15, z);
+      dummy.rotation.set(leanX, rotY, leanZ);
+      dummy.scale.setScalar(s);
+      dummy.updateMatrix();
+      palmTrunks.setMatrixAt(placedPalms, dummy.matrix);
+
+      // Build lightweight frond crown group
+      const crown = new THREE.Group();
+      crown.position.set(x, y - 0.15, z);
+      crown.rotation.set(leanX, rotY, leanZ);
+      crown.scale.setScalar(s);
+      for (let f = 0; f < 6; f++) {
+        const frond = new THREE.Mesh(frondGeo, palmFrondMat);
+        frond.position.set(0, 7.5, 0);
+        frond.rotation.y = (f / 6) * Math.PI * 2 + rand() * 0.2;
+        frond.castShadow = true;
+        crown.add(frond);
+      }
+      group.add(crown);
+
+      obstacles.push({ x, z, radius: 0.78 * s, topY: y - 0.15 + 7.8 * s });
+      placedPalms++;
+    }
+    palmTrunks.count = placedPalms;
+    palmTrunks.instanceMatrix.needsUpdate = true;
+    palmTrunks.computeBoundingSphere();
+    group.add(palmTrunks);
+    palmFrondMat.color.setHex(0x4f8a2e);
+
+    // =========================================================================
+    // 3. Red Sandstone Boulders & Hoodoo Spires
+    // =========================================================================
+    const ROCK_COUNT = 260;
+    const rockGeo = trackGeo(new THREE.DodecahedronGeometry(1.55, 0));
+    const rockMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.92,
+        metalness: 0.04,
+        flatShading: true,
+      })
+    );
+    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, ROCK_COUNT);
+    rocks.castShadow = true;
+    rocks.receiveShadow = true;
+
+    let placedRocks = 0;
+    attempts = 0;
+    while (placedRocks < ROCK_COUNT && attempts < 4500) {
+      attempts++;
+      const angle = rand() * Math.PI * 2;
+      const dist = 36 + rand() * 340;
+      const x = Math.cos(angle) * dist;
+      const z = Math.sin(angle) * dist;
+      if (isNearFeature(x, z, mapId)) continue;
+
+      const y = groundHeightAt(x, z, mapId);
+      const s = 0.75 + rand() * 1.45;
+      const isSpire = rand() > 0.78;
+      const scaleX = s * (0.85 + rand() * 0.45);
+      const scaleY = isSpire ? s * (1.8 + rand() * 1.2) : s * (0.55 + rand() * 0.4);
+      const scaleZ = s * (0.85 + rand() * 0.45);
+      dummy.position.set(x, y + scaleY * 0.35, z);
+      dummy.rotation.set((rand() - 0.5) * 0.35, rand() * Math.PI * 2, (rand() - 0.5) * 0.35);
+      dummy.scale.set(scaleX, scaleY, scaleZ);
+      dummy.updateMatrix();
+      rocks.setMatrixAt(placedRocks, dummy.matrix);
+
+      const tone = rand();
+      colorTmp.setRGB(
+        0.66 + tone * 0.2,
+        0.28 + tone * 0.16,
+        0.18 + tone * 0.1,
+        THREE.SRGBColorSpace
+      );
+      rocks.setColorAt(placedRocks, colorTmp);
+
+      obstacles.push({
+        x,
+        z,
+        radius: Math.max(0.95, 1.42 * Math.max(scaleX, scaleZ)),
+        topY: y + scaleY * 1.65,
+      });
+      placedRocks++;
+    }
+    rocks.count = placedRocks;
+    rocks.instanceMatrix.needsUpdate = true;
+    if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
+    rocks.computeBoundingSphere();
+    group.add(rocks);
+
+    // =========================================================================
+    // 4. Giant Natural Sandstone Arch at Sunstone Arch (205, 140)
+    // =========================================================================
+    const archGroup = new THREE.Group();
+    const archX = 205;
+    const archZ = 140;
+    const archY = groundHeightAt(archX, archZ, mapId);
+    archGroup.position.set(archX, archY - 1.2, archZ);
+    archGroup.rotation.y = 0.58;
+
+    const archMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xc2593a,
+        roughness: 0.9,
+        flatShading: true,
+      })
+    );
+    const archGeo = trackGeo(new THREE.TorusGeometry(16, 3.2, 8, 24, Math.PI));
+    const archMesh = new THREE.Mesh(archGeo, archMat);
+    archMesh.scale.set(1.15, 0.95, 1.25);
+    archMesh.castShadow = true;
+    archMesh.receiveShadow = true;
+    archGroup.add(archMesh);
+    group.add(archGroup);
+    // Register collision only for the two arch pillars so players can drive through!
+    const cosA = Math.cos(0.58);
+    const sinA = Math.sin(0.58);
+    [-18, 18].forEach((offset) => {
+      obstacles.push({
+        x: archX + offset * cosA,
+        z: archZ - offset * sinA,
+        radius: 4.5,
+        topY: archY + 18,
+      });
+    });
+
+    // =========================================================================
+    // 5. Mesa Outpost & Spinning Windmill Tower at (-145, -145)
+    // =========================================================================
+    const outpost = new THREE.Group();
+    const outX = -145;
+    const outZ = -145;
+    const outY = groundHeightAt(outX, outZ, mapId);
+    outpost.position.set(outX, outY, outZ);
+    outpost.rotation.y = 0.6;
+
+    const timberMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.woodPlankMap,
+        color: 0xb06c3b,
+        roughness: 0.84,
+      })
+    );
+    const metalMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        roughness: 0.42,
+        metalness: 0.72,
+      })
+    );
+    const lanternMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffd166,
+        emissive: 0xff9f1c,
+        emissiveIntensity: 1.5,
+        roughness: 0.25,
+      })
+    );
+
+    const deck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.8, 0.5, 8.2)), timberMat);
+    deck.position.set(0, 0.25, 0);
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    outpost.add(deck);
+
+    // 4 shade canopy posts + flat corrugated roof
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 4.2, 8));
+    [
+      [-3.6, -3.2],
+      [3.6, -3.2],
+      [-3.6, 3.2],
+      [3.6, 3.2],
+    ].forEach(([px, pz]) => {
+      const p = new THREE.Mesh(postGeo, timberMat);
+      p.position.set(px, 2.3, pz);
+      p.castShadow = true;
+      outpost.add(p);
+    });
+    const canopy = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.6, 0.28, 7.8)), metalMat);
+    canopy.position.set(0, 4.45, 0);
+    canopy.rotation.x = 0.08;
+    canopy.castShadow = true;
+    outpost.add(canopy);
+
+    const lantern = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.36, 10, 10)), lanternMat);
+    lantern.position.set(0, 3.85, 2.8);
+    outpost.add(lantern);
+
+    // Tall spinning desert windmill mast
+    const mast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.55, 11.5, 8)), metalMat);
+    mast.position.set(-5.8, 5.75, -1.8);
+    mast.castShadow = true;
+    outpost.add(mast);
+
+    windmillBladePivot = new THREE.Group();
+    windmillBladePivot.position.set(-5.8, 11.2, -1.05);
+    const bladeGeo = trackGeo(new THREE.BoxGeometry(0.55, 4.8, 0.12));
+    for (let b = 0; b < 6; b++) {
+      const blade = new THREE.Mesh(bladeGeo, metalMat);
+      blade.rotation.z = (b / 6) * Math.PI * 2;
+      blade.castShadow = true;
+      windmillBladePivot.add(blade);
+    }
+    const hub = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.45, 0.45, 0.4, 12)), lanternMat);
+    hub.rotation.x = Math.PI / 2;
+    windmillBladePivot.add(hub);
+    outpost.add(windmillBladePivot);
+
+    obstacles.push({ x: outX, z: outZ, radius: 5.2, topY: outY + 4.7 });
+    obstacles.push({ x: outX - 4.8, z: outZ - 1.5, radius: 1.4, topY: outY + 13.8 });
+    group.add(outpost);
+  } else {
   // =========================================================================
   // 1. Multi-Tier Pine Trees across expanded valley
   // =========================================================================
@@ -165,8 +522,6 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
     m.receiveShadow = true;
   });
 
-  const dummy = new THREE.Object3D();
-  const colorTmp = new THREE.Color();
   let placedPines = 0;
   let attempts = 0;
 
@@ -177,15 +532,16 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
     const x = Math.cos(angle) * dist;
     const z = Math.sin(angle) * dist;
 
-    if (isNearFeature(x, z)) continue;
-    if (creekSignedDistance(x, z) < 12) continue;
-    const y = groundHeightAt(x, z);
+    if (isNearFeature(x, z, mapId)) continue;
+    if (creekSignedDistance(x, z, mapId) < 12) continue;
+    const y = groundHeightAt(x, z, mapId);
     if (y < WATER_LEVEL + 0.5 || y > 30) continue;
 
     const scale = 0.8 + rand() * 0.68;
+    const scaleY = scale * (0.9 + rand() * 0.25);
     dummy.position.set(x, y - 0.15, z);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-    dummy.scale.set(scale, scale * (0.9 + rand() * 0.25), scale);
+    dummy.scale.set(scale, scaleY, scale);
     dummy.updateMatrix();
 
     pineTrunks.setMatrixAt(placedPines, dummy.matrix);
@@ -201,8 +557,12 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
     colorTmp.offsetHSL(0, 0.02, 0.03);
     pineT3.setColorAt(placedPines, colorTmp);
 
-    // Register obstacle collision for every pine tree so none are passable
-    obstacles.push({ x, z, radius: Math.max(0.85, 1.05 * scale) });
+    obstacles.push({
+      x,
+      z,
+      radius: Math.max(0.85, 1.05 * scale),
+      topY: y - 0.15 + 10.85 * scaleY,
+    });
     placedPines++;
   }
 
@@ -243,10 +603,10 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
     attempts++;
     const x = (rand() - 0.5) * 620;
     const z = (rand() - 0.5) * 580;
-    if (isNearFeature(x, z)) continue;
-    const creekD = creekSignedDistance(x, z);
+    if (isNearFeature(x, z, mapId)) continue;
+    const creekD = creekSignedDistance(x, z, mapId);
     if (creekD < 10 || creekD > 62) continue;
-    const y = groundHeightAt(x, z);
+    const y = groundHeightAt(x, z, mapId);
     if (y < WATER_LEVEL + 0.5) continue;
 
     const scale = 0.85 + rand() * 0.45;
@@ -264,7 +624,7 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
       colorTmp.setRGB(0.72 + rand() * 0.14, 0.48 + rand() * 0.12, 0.12, THREE.SRGBColorSpace);
     }
     birchCrowns.setColorAt(placedBirch, colorTmp);
-    obstacles.push({ x, z, radius: 0.85 * scale });
+    obstacles.push({ x, z, radius: 0.85 * scale, topY: y - 0.1 + 7.85 * scale });
     placedBirch++;
   }
 
@@ -301,11 +661,10 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
     const dist = 34 + rand() * 340;
     const x = Math.cos(angle) * dist;
     const z = Math.sin(angle) * dist;
-    if (isNearFeature(x, z)) continue;
+    if (isNearFeature(x, z, mapId)) continue;
 
-    const y = groundHeightAt(x, z);
+    const y = groundHeightAt(x, z, mapId);
     const s = 0.7 + rand() * 1.3;
-    dummy.position.set(x, y + s * 0.32, z);
     const scaleX = s * (0.9 + rand() * 0.4);
     const scaleY = s * (0.6 + rand() * 0.35);
     const scaleZ = s * (0.9 + rand() * 0.4);
@@ -319,8 +678,12 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
     colorTmp.setRGB(shade, shade + (rand() > 0.5 ? 0.03 : 0), shade * 0.95, THREE.SRGBColorSpace);
     rocks.setColorAt(placedRocks, colorTmp);
 
-    // Register solid collision for EVERY boulder regardless of size or shoreline
-    obstacles.push({ x, z, radius: Math.max(0.95, 1.38 * Math.max(scaleX, scaleZ)) });
+    obstacles.push({
+      x,
+      z,
+      radius: Math.max(0.95, 1.38 * Math.max(scaleX, scaleZ)),
+      topY: y + s * 0.32 + scaleY * 1.25,
+    });
     placedRocks++;
   }
   rocks.count = placedRocks;
@@ -335,7 +698,7 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
   const cabinGroup = new THREE.Group();
   const cabinX = -150;
   const cabinZ = -150;
-  const cabinY = groundHeightAt(cabinX, cabinZ);
+  const cabinY = groundHeightAt(cabinX, cabinZ, mapId);
   cabinGroup.position.set(cabinX, cabinY, cabinZ);
   cabinGroup.rotation.y = 0.72;
 
@@ -405,8 +768,9 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
   cabinWin.position.set(-1.5, 2.7, 2.42);
   cabinGroup.add(cabinWin);
 
-  obstacles.push({ x: cabinX, z: cabinZ, radius: 5.5 });
+  obstacles.push({ x: cabinX, z: cabinZ, radius: 5.5, topY: cabinY + 7.8 });
   group.add(cabinGroup);
+  }
 
   // =========================================================================
   // 5. Helper to pick clean random locations anywhere in the valley
@@ -909,14 +1273,23 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
     }
   });
 
-  const duckSpots = [
-    { x: 60, z: -72 },
-    { x: 68, z: -78 },
-    { x: 56, z: -80 },
-    { x: -142, z: -106 },
-    { x: -149, z: -112 },
-    { x: -8, z: -90 },
-  ];
+  const duckSpots = isCanyon
+    ? [
+        { x: 96, z: 86 },
+        { x: 108, z: 92 },
+        { x: 102, z: 78 },
+        { x: -146, z: 40 },
+        { x: -156, z: 46 },
+        { x: -32, z: 68 },
+      ]
+    : [
+        { x: 60, z: -72 },
+        { x: 68, z: -78 },
+        { x: 56, z: -80 },
+        { x: -142, z: -106 },
+        { x: -149, z: -112 },
+        { x: -8, z: -90 },
+      ];
   duckSpots.forEach((ds) => {
     const aGroup = buildAnimalGroup('duck');
     const dy = WATER_LEVEL - 0.04;
@@ -1094,6 +1467,10 @@ export function createWorldProps(textures: ProceduralTextureSet): WorldPropsRig 
         posAttr.setY(i, py + Math.sin(elapsed * 1.6 + motePhase[i]) * dt * 0.35);
       }
       posAttr.needsUpdate = true;
+
+      if (windmillBladePivot) {
+        windmillBladePivot.rotation.z -= dt * 1.25;
+      }
     },
     dispose: () => {
       geometries.forEach((g) => g.dispose());

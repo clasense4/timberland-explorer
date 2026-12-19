@@ -74,26 +74,36 @@ export class ProceduralAudio {
     return this.muted;
   }
 
-  public updateEngine(speedRatio: number, throttle: boolean, boosting: boolean): void {
+  public updateEngine(
+    speedRatio: number,
+    throttle: boolean,
+    boosting: boolean,
+    vehicleType: 'truck' | 'buggy' = 'truck'
+  ): void {
     if (!this.ctx || !this.engineOsc1 || !this.engineOsc2 || !this.engineFilter || !this.engineGain) {
       return;
     }
     const now = this.ctx.currentTime;
-    const clamped = Math.min(1.4, Math.max(0, speedRatio));
-    const baseFreq = 44 + clamped * 62 + (boosting ? 18 : 0);
+    const clamped = Math.min(1.5, Math.max(0, speedRatio));
+    const isBuggy = vehicleType === 'buggy';
+    const baseFreq = (isBuggy ? 66 : 44) + clamped * (isBuggy ? 95 : 62) + (boosting ? (isBuggy ? 28 : 18) : 0);
     this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.08);
-    this.engineOsc2.frequency.setTargetAtTime(baseFreq * 1.98, now, 0.08);
-    this.engineFilter.frequency.setTargetAtTime(160 + clamped * 380 + (throttle ? 110 : 0), now, 0.08);
+    this.engineOsc2.frequency.setTargetAtTime(baseFreq * (isBuggy ? 1.5 : 1.98), now, 0.08);
+    this.engineFilter.frequency.setTargetAtTime(
+      (isBuggy ? 240 : 160) + clamped * (isBuggy ? 520 : 380) + (throttle ? 120 : 0),
+      now,
+      0.08
+    );
     this.engineGain.gain.setTargetAtTime(throttle || boosting ? 0.14 : 0.06, now, 0.1);
   }
 
-  public playHorn(): void {
+  public playHorn(vehicleType: 'truck' | 'buggy' = 'truck'): void {
     this.unlock();
     if (!this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;
 
-    // Cheerful two-tone monster truck air horn
-    const freqs = [349.23, 440.0];
+    // Sporty high-tone rally horn for buggy vs deep two-tone air horn for monster truck
+    const freqs = vehicleType === 'buggy' ? [523.25, 659.25] : [349.23, 440.0];
     freqs.forEach((f) => {
       if (!this.ctx || !this.masterGain) return;
       const osc = this.ctx.createOscillator();

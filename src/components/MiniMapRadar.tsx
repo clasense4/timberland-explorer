@@ -1,16 +1,18 @@
 import React, { useEffect, useRef } from 'react';
 import { Maximize2 } from 'lucide-react';
 import {
-  BRIDGES,
-  RAMPS,
   WATER_LEVEL,
   WORLD_RADIUS,
   creekSignedDistance,
+  getMapBridges,
+  getMapRamps,
   groundHeightAt,
   trailFactorAt,
 } from '../game/terrain';
+import type { MapId } from '../game/types';
 
 interface MiniMapRadarProps {
+  mapId: MapId;
   truckX: number;
   truckZ: number;
   truckYaw: number;
@@ -26,6 +28,7 @@ const PX_PER_METER = OFF_PX / MAP_WORLD_SPAN;
 const RADAR_VIEW_RADIUS_M = 135;
 
 export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
+  mapId,
   truckX,
   truckZ,
   truckYaw,
@@ -36,7 +39,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const terrainBitmapRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Pre-render the static mountain forest valley terrain, trails, water, ramps & bridges once
+  // Pre-render static terrain, trails, water, ramps & bridges whenever mapId changes
   useEffect(() => {
     const off = document.createElement('canvas');
     off.width = OFF_PX;
@@ -47,6 +50,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     const img = ctx.createImageData(OFF_PX, OFF_PX);
     const data = img.data;
 
+    const isCanyon = mapId === 'canyon';
     for (let py = 0; py < OFF_PX; py++) {
       const wz = -MAP_WORLD_HALF + (py / OFF_PX) * MAP_WORLD_SPAN;
       for (let px = 0; px < OFF_PX; px++) {
@@ -54,27 +58,31 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
         const idx = (py * OFF_PX + px) * 4;
 
         const rDist = Math.hypot(wx, wz);
-        const h = groundHeightAt(wx, wz);
-        const creekD = creekSignedDistance(wx, wz);
-        const trail = trailFactorAt(wx, wz);
+        const h = groundHeightAt(wx, wz, mapId);
+        const creekD = creekSignedDistance(wx, wz, mapId);
+        const trail = trailFactorAt(wx, wz, mapId);
 
-        let r = 56;
-        let g = 112;
-        let b = 58;
+        let r = isCanyon ? 218 : 56;
+        let g = isCanyon ? 168 : 112;
+        let b = isCanyon ? 112 : 58;
 
         if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
-          r = 56;
-          g = 178;
-          b = 216;
+          r = isCanyon ? 45 : 56;
+          g = isCanyon ? 204 : 178;
+          b = isCanyon ? 190 : 216;
         } else if (trail > 0.32) {
-          r = 166;
-          g = 130;
-          b = 92;
-        } else if (h > 24 || rDist > WORLD_RADIUS) {
+          r = isCanyon ? 158 : 166;
+          g = isCanyon ? 88 : 130;
+          b = isCanyon ? 56 : 92;
+        } else if (isCanyon && (h > 10 || rDist > WORLD_RADIUS)) {
+          r = 180;
+          g = 78;
+          b = 52;
+        } else if (!isCanyon && (h > 24 || rDist > WORLD_RADIUS)) {
           r = 110;
           g = 120;
           b = 128;
-        } else if (h > 11) {
+        } else if (!isCanyon && h > 11) {
           r = 46;
           g = 92;
           b = 52;
@@ -88,7 +96,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     }
     ctx.putImageData(img, 0, 0);
 
-    BRIDGES.forEach((br) => {
+    getMapBridges(mapId).forEach((br) => {
       const bx = (br.x + MAP_WORLD_HALF) * PX_PER_METER;
       const bz = (br.z + MAP_WORLD_HALF) * PX_PER_METER;
       ctx.save();
@@ -104,17 +112,17 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
       ctx.restore();
     });
 
-    RAMPS.forEach((rmp) => {
+    getMapRamps(mapId).forEach((rmp) => {
       const rx = (rmp.x + MAP_WORLD_HALF) * PX_PER_METER;
       const rz = (rmp.z + MAP_WORLD_HALF) * PX_PER_METER;
-      ctx.fillStyle = '#fb923c';
+      ctx.fillStyle = isCanyon ? '#ef4444' : '#fb923c';
       ctx.beginPath();
       ctx.arc(rx, rz, 2.3, 0, Math.PI * 2);
       ctx.fill();
     });
 
     terrainBitmapRef.current = off;
-  }, []);
+  }, [mapId]);
 
   // Redraw radar frame whenever truck, stars, or helperMode update
   useEffect(() => {
@@ -254,7 +262,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-  }, [truckX, truckZ, truckYaw, uncollectedStars, helperMode]);
+  }, [mapId, truckX, truckZ, truckYaw, uncollectedStars, helperMode]);
 
   return (
     <button
