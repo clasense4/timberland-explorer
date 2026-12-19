@@ -8,6 +8,8 @@ export interface ProceduralTextureSet {
   waterRippleMap: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
   particleMap: THREE.CanvasTexture;
+  cityWindowMap: THREE.CanvasTexture;
+  cityWindowEmissiveMap: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -129,7 +131,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const waterRippleMap = new THREE.CanvasTexture(waterCanvas);
   waterRippleMap.wrapS = THREE.RepeatWrapping;
   waterRippleMap.wrapT = THREE.RepeatWrapping;
-  waterRippleMap.repeat.set(38, 38);
+  waterRippleMap.repeat.set(54, 54);
   waterRippleMap.colorSpace = THREE.SRGBColorSpace;
   waterRippleMap.anisotropy = maxAnisotropy;
 
@@ -161,6 +163,80 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const particleMap = new THREE.CanvasTexture(partCanvas);
   particleMap.colorSpace = THREE.SRGBColorSpace;
 
+  // 8. Architectural city facade window grid (albedo + emissive night map)
+  const winCanvas = document.createElement('canvas');
+  winCanvas.width = 256;
+  winCanvas.height = 256;
+  const winCtx = winCanvas.getContext('2d')!;
+  const emCanvas = document.createElement('canvas');
+  emCanvas.width = 256;
+  emCanvas.height = 256;
+  const emCtx = emCanvas.getContext('2d')!;
+
+  // Light neutral structural mullions so instanceColor tints each building cleanly
+  winCtx.fillStyle = '#c8d0d9';
+  winCtx.fillRect(0, 0, 256, 256);
+  emCtx.fillStyle = '#000000';
+  emCtx.fillRect(0, 0, 256, 256);
+
+  const cols = 8;
+  const rows = 16;
+  const cellW = 256 / cols;
+  const cellH = 256 / rows;
+  let winSeed = 4219;
+  const winRand = () => {
+    winSeed = (winSeed * 1664525 + 1013904223) >>> 0;
+    return winSeed / 4294967296;
+  };
+
+  for (let r = 0; r < rows; r++) {
+    // Subtle spandrel floor divider line
+    winCtx.fillStyle = 'rgba(70, 82, 96, 0.35)';
+    winCtx.fillRect(0, r * cellH, 256, 2);
+
+    for (let c = 0; c < cols; c++) {
+      const wx = c * cellW + 4;
+      const wy = r * cellH + 3;
+      const ww = cellW - 8;
+      const wh = cellH - 5;
+      const litRoll = winRand();
+
+      if (litRoll > 0.56) {
+        // Warm / cool lit glass pane
+        const warm = winRand() > 0.38;
+        winCtx.fillStyle = warm ? '#7ea2bf' : '#6b9ac0';
+        winCtx.fillRect(wx, wy, ww, wh);
+        emCtx.fillStyle = warm ? '#ffd89a' : '#bfe3ff';
+        emCtx.fillRect(wx, wy, ww, wh);
+      } else if (litRoll > 0.25) {
+        // Cool sky-reflective dark glass
+        winCtx.fillStyle = '#334c63';
+        winCtx.fillRect(wx, wy, ww, wh);
+      } else {
+        // Deep shaded interior window
+        winCtx.fillStyle = '#203142';
+        winCtx.fillRect(wx, wy, ww, wh);
+      }
+      // Crisp top window highlight reflection
+      winCtx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      winCtx.fillRect(wx, wy, ww, 2);
+    }
+  }
+
+  const cityWindowMap = new THREE.CanvasTexture(winCanvas);
+  cityWindowMap.wrapS = THREE.RepeatWrapping;
+  cityWindowMap.wrapT = THREE.RepeatWrapping;
+  cityWindowMap.repeat.set(1, 2);
+  cityWindowMap.colorSpace = THREE.SRGBColorSpace;
+  cityWindowMap.anisotropy = maxAnisotropy;
+
+  const cityWindowEmissiveMap = new THREE.CanvasTexture(emCanvas);
+  cityWindowEmissiveMap.wrapS = THREE.RepeatWrapping;
+  cityWindowEmissiveMap.wrapT = THREE.RepeatWrapping;
+  cityWindowEmissiveMap.repeat.set(1, 2);
+  cityWindowEmissiveMap.colorSpace = THREE.SRGBColorSpace;
+  cityWindowEmissiveMap.anisotropy = maxAnisotropy;
+
   return {
     terrainDetailMap,
     tireTreadMap,
@@ -169,6 +245,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     waterRippleMap,
     contactShadowMap,
     particleMap,
+    cityWindowMap,
+    cityWindowEmissiveMap,
     dispose: () => {
       terrainDetailMap.dispose();
       tireTreadMap.dispose();
@@ -177,6 +255,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       waterRippleMap.dispose();
       contactShadowMap.dispose();
       particleMap.dispose();
+      cityWindowMap.dispose();
+      cityWindowEmissiveMap.dispose();
     },
   };
 }

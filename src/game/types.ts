@@ -15,7 +15,7 @@ export const TRUCK_COLORS: TruckColorOption[] = [
   { id: 'sunburst', label: 'Sunburst Gold', hex: '#eab308', accentHex: '#f97316' },
 ];
 
-export type MapId = 'timberland' | 'canyon';
+export type MapId = 'timberland' | 'canyon' | 'city';
 
 export interface MapOption {
   id: MapId;
@@ -36,6 +36,12 @@ export const MAP_OPTIONS: MapOption[] = [
     label: 'Red Rock Canyon',
     title: 'Red Rock Canyon',
     shortLabel: 'Canyon',
+  },
+  {
+    id: 'city',
+    label: 'Metro Skyline',
+    title: 'Metro Skyline',
+    shortLabel: 'City',
   },
 ];
 

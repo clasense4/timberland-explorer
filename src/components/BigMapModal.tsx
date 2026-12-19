@@ -78,6 +78,7 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
     const pxPerM = CANVAS_PX / MAP_WORLD_SPAN;
 
     const isCanyon = mapId === 'canyon';
+    const isCity = mapId === 'city';
     for (let py = 0; py < CANVAS_PX; py++) {
       const wz = -MAP_WORLD_HALF + (py / CANVAS_PX) * MAP_WORLD_SPAN;
       for (let px = 0; px < CANVAS_PX; px++) {
@@ -89,14 +90,29 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
         const creekD = creekSignedDistance(wx, wz, mapId);
         const trail = trailFactorAt(wx, wz, mapId);
 
-        let r = isCanyon ? 222 : 64;
-        let g = isCanyon ? 174 : 128;
-        let b = isCanyon ? 118 : 64;
+        let r = isCity ? 148 : isCanyon ? 222 : 64;
+        let g = isCity ? 158 : isCanyon ? 174 : 128;
+        let b = isCity ? 172 : isCanyon ? 118 : 64;
 
         if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
-          r = isCanyon ? 45 : 52;
-          g = isCanyon ? 204 : 180;
-          b = isCanyon ? 190 : 220;
+          r = isCity ? 43 : isCanyon ? 45 : 52;
+          g = isCity ? 149 : isCanyon ? 204 : 180;
+          b = isCity ? 196 : isCanyon ? 190 : 220;
+        } else if (isCity) {
+          const inPark = Math.hypot(wx + 225, wz + 145) < 76;
+          if (inPark) {
+            r = 76;
+            g = 148;
+            b = 74;
+          } else if (trail > 0.28) {
+            r = 52;
+            g = 62;
+            b = 78;
+          } else if (rDist > WORLD_RADIUS) {
+            r = 88;
+            g = 102;
+            b = 112;
+          }
         } else if (trail > 0.3) {
           r = isCanyon ? 160 : 172;
           g = isCanyon ? 92 : 136;
@@ -139,8 +155,8 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
       ctx.save();
       ctx.translate(bx, bz);
       ctx.rotate(-br.yaw);
-      ctx.fillStyle = '#d97706';
-      ctx.strokeStyle = '#451a03';
+      ctx.fillStyle = isCity ? '#38bdf8' : '#d97706';
+      ctx.strokeStyle = isCity ? '#0c4a6e' : '#451a03';
       ctx.lineWidth = 1.2;
       const bw = Math.max(5, br.width * pxPerM);
       const bl = Math.max(10, br.length * pxPerM);
@@ -153,8 +169,8 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
     getMapRamps(mapId).forEach((rmp) => {
       const rx = (rmp.x + MAP_WORLD_HALF) * pxPerM;
       const rz = (rmp.z + MAP_WORLD_HALF) * pxPerM;
-      ctx.fillStyle = isCanyon ? '#ef4444' : '#fb923c';
-      ctx.strokeStyle = isCanyon ? '#7f1d1d' : '#7c2d12';
+      ctx.fillStyle = isCity ? '#facc15' : isCanyon ? '#ef4444' : '#fb923c';
+      ctx.strokeStyle = isCity ? '#713f12' : isCanyon ? '#7f1d1d' : '#7c2d12';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(rx, rz, 4.2, 0, Math.PI * 2);
@@ -293,7 +309,11 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
         <div className="mb-2 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="font-display text-sm font-bold text-white sm:text-base">
-              {mapId === 'canyon' ? 'Red Rock Canyon Map' : 'Timberland Valley Map'}
+              {mapId === 'city'
+                ? 'Metro Skyline Map'
+                : mapId === 'canyon'
+                  ? 'Red Rock Canyon Map'
+                  : 'Timberland Valley Map'}
             </h2>
             <p className="text-[11px] text-amber-200 sm:text-xs">
               {uncollectedStars.length === 0
@@ -352,8 +372,8 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
             Jump Ramps
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="inline-block h-2 w-4 rounded-sm bg-amber-600" />
-            Log Bridges
+            <span className={`inline-block h-2 w-4 rounded-sm ${mapId === 'city' ? 'bg-sky-400' : 'bg-amber-600'}`} />
+            Bridges
           </span>
         </div>
       </div>

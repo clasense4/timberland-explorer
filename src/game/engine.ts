@@ -127,7 +127,7 @@ const SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
   morning: {
     bg: 0x9ad4f5,
     fog: 0xaedcf5,
-    fogDensity: 0.0021,
+    fogDensity: 0.00155,
     sunColor: 0xfff3d6,
     sunIntensity: 2.1,
     sunPos: [75, 110, 58],
@@ -139,7 +139,7 @@ const SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
   sunset: {
     bg: 0xf4a261,
     fog: 0xeb9458,
-    fogDensity: 0.0026,
+    fogDensity: 0.00185,
     sunColor: 0xffb36b,
     sunIntensity: 2.25,
     sunPos: [-110, 42, -68],
@@ -151,7 +151,7 @@ const SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
   starlight: {
     bg: 0x132036,
     fog: 0x16243b,
-    fogDensity: 0.0028,
+    fogDensity: 0.00195,
     sunColor: 0xa5c8ff,
     sunIntensity: 1.05,
     sunPos: [55, 95, -70],
@@ -166,7 +166,7 @@ const CANYON_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
   morning: {
     bg: 0x89ccf0,
     fog: 0xeed4b5,
-    fogDensity: 0.0019,
+    fogDensity: 0.00145,
     sunColor: 0xffe8bd,
     sunIntensity: 2.35,
     sunPos: [82, 118, 52],
@@ -178,7 +178,7 @@ const CANYON_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
   sunset: {
     bg: 0xe9724c,
     fog: 0xd96b43,
-    fogDensity: 0.0024,
+    fogDensity: 0.00175,
     sunColor: 0xff9f5a,
     sunIntensity: 2.4,
     sunPos: [-120, 36, -65],
@@ -190,7 +190,7 @@ const CANYON_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
   starlight: {
     bg: 0x101830,
     fog: 0x18203c,
-    fogDensity: 0.0026,
+    fogDensity: 0.00185,
     sunColor: 0xa5c4ff,
     sunIntensity: 1.12,
     sunPos: [58, 92, -68],
@@ -201,8 +201,49 @@ const CANYON_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
   },
 };
 
+const CITY_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
+  morning: {
+    bg: 0x8ec8f6,
+    fog: 0xdcebf7,
+    fogDensity: 0.0014,
+    sunColor: 0xfff6e8,
+    sunIntensity: 2.2,
+    sunPos: [92, 128, 66],
+    hemiSky: 0xa6dcff,
+    hemiGround: 0x5b6673,
+    hemiIntensity: 0.96,
+    isNight: false,
+  },
+  sunset: {
+    bg: 0xef8d64,
+    fog: 0xdf8b6c,
+    fogDensity: 0.0017,
+    sunColor: 0xffb478,
+    sunIntensity: 2.3,
+    sunPos: [-125, 42, -72],
+    hemiSky: 0xffc6a8,
+    hemiGround: 0x383d4a,
+    hemiIntensity: 0.85,
+    isNight: false,
+  },
+  starlight: {
+    bg: 0x0c1528,
+    fog: 0x101c34,
+    fogDensity: 0.00175,
+    sunColor: 0x9ec5ff,
+    sunIntensity: 1.05,
+    sunPos: [65, 102, -72],
+    hemiSky: 0x4b6aa8,
+    hemiGround: 0x1f2838,
+    hemiIntensity: 0.72,
+    isNight: true,
+  },
+};
+
 function getSkyPreset(mapId: MapId, timeOfDay: TimeOfDay): SkyPreset {
-  return (mapId === 'canyon' ? CANYON_SKY_PRESETS : SKY_PRESETS)[timeOfDay];
+  if (mapId === 'canyon') return CANYON_SKY_PRESETS[timeOfDay];
+  if (mapId === 'city') return CITY_SKY_PRESETS[timeOfDay];
+  return SKY_PRESETS[timeOfDay];
 }
 
 interface ParticleItem {
@@ -424,7 +465,7 @@ export class MonsterTruckGameEngine {
     this.scene.environment = this.envRT.texture;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.3, 980);
+    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.3, 1650);
 
     // 4. Outdoor 2-Light Rig
     this.hemiLight = new THREE.HemisphereLight(
@@ -897,6 +938,10 @@ export class MonsterTruckGameEngine {
       p.r = 0.78;
       p.g = 0.95;
       p.b = 1.0;
+    } else if (this.mapId === 'city') {
+      p.r = 0.72;
+      p.g = 0.74;
+      p.b = 0.78;
     } else if (this.mapId === 'canyon') {
       p.r = 0.88;
       p.g = 0.68;

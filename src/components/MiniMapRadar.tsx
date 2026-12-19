@@ -23,9 +23,9 @@ interface MiniMapRadarProps {
 
 const MAP_WORLD_HALF = WORLD_RADIUS + 40;
 const MAP_WORLD_SPAN = MAP_WORLD_HALF * 2;
-const OFF_PX = 220;
+const OFF_PX = 260;
 const PX_PER_METER = OFF_PX / MAP_WORLD_SPAN;
-const RADAR_VIEW_RADIUS_M = 135;
+const RADAR_VIEW_RADIUS_M = 185;
 
 export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
   mapId,
@@ -51,6 +51,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     const data = img.data;
 
     const isCanyon = mapId === 'canyon';
+    const isCity = mapId === 'city';
     for (let py = 0; py < OFF_PX; py++) {
       const wz = -MAP_WORLD_HALF + (py / OFF_PX) * MAP_WORLD_SPAN;
       for (let px = 0; px < OFF_PX; px++) {
@@ -62,14 +63,29 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
         const creekD = creekSignedDistance(wx, wz, mapId);
         const trail = trailFactorAt(wx, wz, mapId);
 
-        let r = isCanyon ? 218 : 56;
-        let g = isCanyon ? 168 : 112;
-        let b = isCanyon ? 112 : 58;
+        let r = isCity ? 142 : isCanyon ? 218 : 56;
+        let g = isCity ? 152 : isCanyon ? 168 : 112;
+        let b = isCity ? 166 : isCanyon ? 112 : 58;
 
         if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
-          r = isCanyon ? 45 : 56;
-          g = isCanyon ? 204 : 178;
-          b = isCanyon ? 190 : 216;
+          r = isCity ? 43 : isCanyon ? 45 : 56;
+          g = isCity ? 149 : isCanyon ? 204 : 178;
+          b = isCity ? 196 : isCanyon ? 190 : 216;
+        } else if (isCity) {
+          const inPark = Math.hypot(wx + 225, wz + 145) < 76;
+          if (inPark) {
+            r = 74;
+            g = 142;
+            b = 72;
+          } else if (trail > 0.3) {
+            r = 52;
+            g = 62;
+            b = 78;
+          } else if (rDist > WORLD_RADIUS) {
+            r = 88;
+            g = 102;
+            b = 112;
+          }
         } else if (trail > 0.32) {
           r = isCanyon ? 158 : 166;
           g = isCanyon ? 88 : 130;
@@ -102,7 +118,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
       ctx.save();
       ctx.translate(bx, bz);
       ctx.rotate(-br.yaw);
-      ctx.fillStyle = '#d97706';
+      ctx.fillStyle = isCity ? '#38bdf8' : '#d97706';
       ctx.fillRect(
         (-br.width * PX_PER_METER) / 2,
         (-br.length * PX_PER_METER) / 2,
@@ -115,7 +131,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     getMapRamps(mapId).forEach((rmp) => {
       const rx = (rmp.x + MAP_WORLD_HALF) * PX_PER_METER;
       const rz = (rmp.z + MAP_WORLD_HALF) * PX_PER_METER;
-      ctx.fillStyle = isCanyon ? '#ef4444' : '#fb923c';
+      ctx.fillStyle = isCity ? '#facc15' : isCanyon ? '#ef4444' : '#fb923c';
       ctx.beginPath();
       ctx.arc(rx, rz, 2.3, 0, Math.PI * 2);
       ctx.fill();
