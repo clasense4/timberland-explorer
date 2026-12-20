@@ -29,12 +29,16 @@ export default function App() {
   const [musicTrack, setMusicTrack] = useState<MusicTrackId>('meadow');
   const [musicVolume, setMusicVolume] = useState<number>(() => {
     if (typeof window === 'undefined') return 0.8;
-    const saved = Number(window.localStorage.getItem('timberland:musicVolume'));
+    const raw = window.localStorage.getItem('timberland:musicVolume');
+    if (raw === null || raw.trim() === '') return 0.8;
+    const saved = Number(raw);
     return Number.isFinite(saved) && saved >= 0 && saved <= 1 ? saved : 0.8;
   });
   const [sfxVolume, setSfxVolume] = useState<number>(() => {
     if (typeof window === 'undefined') return 0.8;
-    const saved = Number(window.localStorage.getItem('timberland:sfxVolume'));
+    const raw = window.localStorage.getItem('timberland:sfxVolume');
+    if (raw === null || raw.trim() === '') return 0.8;
+    const saved = Number(raw);
     return Number.isFinite(saved) && saved >= 0 && saved <= 1 ? saved : 0.8;
   });
   const [companionsEnabled, setCompanionsEnabled] = useState(true);
