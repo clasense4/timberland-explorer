@@ -20,19 +20,53 @@ import {
 } from './terrain';
 import { createProceduralTextures } from './textures';
 import { createMonsterTruck } from './truck';
+import { MultiplayerClient } from './network';
 import type {
   CameraMode,
   HudSnapshot,
   InputState,
   MapId,
+  MultiplayerStatus,
   MusicTrackId,
   PhotoFilter,
+  RemotePlayerMarker,
+  RemotePlayerSnapshot,
   TimeOfDay,
   TruckColorId,
   VehicleType,
 } from './types';
 import { createNpcTrafficRig } from './npcVehicles';
 import { createWorldProps } from './worldProps';
+
+interface RemotePlayerRig {
+  id: string;
+  name: string;
+  vehicleType: VehicleType;
+  colorId: TruckColorId;
+  vehicle: ReturnType<typeof createMonsterTruck>;
+  labelSprite: THREE.Sprite;
+  labelCanvas: HTMLCanvasElement;
+  labelTexture: THREE.CanvasTexture;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+  steer: number;
+  speed: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  targetYaw: number;
+  targetPitch: number;
+  targetRoll: number;
+  targetSteer: number;
+  targetSpeed: number;
+  wheelSpin: number;
+  hopOffset: number;
+  hopVelY: number;
+}
 
 // Pre-allocated math helpers outside render loop (zero per-frame GC)
 const _camDesired = new THREE.Vector3();
@@ -428,6 +462,12 @@ export class MonsterTruckGameEngine {
   private companionsEnabled = true;
   public audio: ProceduralAudio;
 
+  // Real-time multiplayer state (Cloudflare Worker + Durable Object WebSocket relay)
+  private network: MultiplayerClient;
+  private remotePlayers = new Map<string, RemotePlayerRig>();
+  private onMultiplayerChange?: (status: MultiplayerStatus, message?: string) => void;
+  private isRemoteMapSync = false;
+
   // Particle pool for tire dust, water splashes & prop smash sparks
   private readonly PARTICLE_MAX = 180;
   private particles: ParticleItem[] = [];
@@ -665,6 +705,87 @@ export class MonsterTruckGameEngine {
 
     this.npcTraffic = createNpcTrafficRig(this.textures, this.mapId);
     this.scene.add(this.npcTraffic.group);
+
+    this.network = new MultiplayerClient({
+      onStatus: (status, message) => {
+        if (status === 'offline') {
+          this.clearRemotePlayers();
+        }
+        this.onMultiplayerChange?.(status, message);
+        this.emitHud();
+      },
+      onWelcome: ({ mapId, collectedStars, players }) => {
+        this.clearRemotePlayers();
+        if (mapId && mapId !== this.mapId) {
+          this.isRemoteMapSync = true;
+          this.setMap(mapId);
+          this.isRemoteMapSync = false;
+        }
+        collectedStars.forEach((idx) => this.applyRemoteStarCollect(idx));
+        players.forEach((p) => this.upsertRemotePlayer(p));
+        this.emitHud();
+      },
+      onPlayerJoined: (player) => {
+        this.upsertRemotePlayer(player);
+        this.emitHud();
+      },
+      onPlayerLeft: (playerId) => {
+        this.removeRemotePlayer(playerId);
+        this.emitHud();
+      },
+      onPlayerState: (st) => {
+        const rig = this.remotePlayers.get(st.playerId);
+        if (!rig) return;
+        rig.targetX = st.x;
+        rig.targetY = st.y;
+        rig.targetZ = st.z;
+        rig.targetYaw = st.yaw;
+        rig.targetPitch = st.pitch;
+        rig.targetRoll = st.roll;
+        rig.targetSpeed = st.speed;
+        rig.targetSteer = st.steer;
+      },
+      onPlayerCustomize: ({ playerId, name, vehicleType, colorId }) => {
+        const rig = this.remotePlayers.get(playerId);
+        if (!rig) return;
+        if (name !== rig.name) {
+          rig.name = name;
+          this.drawRemoteNameTag(rig);
+        }
+        if (vehicleType !== rig.vehicleType) {
+          this.scene.remove(rig.vehicle.root);
+          rig.vehicle.dispose();
+          rig.vehicleType = vehicleType;
+          rig.colorId = colorId;
+          rig.vehicle = this.buildVehicle(vehicleType, colorId);
+          rig.vehicle.root.position.set(rig.x, rig.y + rig.hopOffset, rig.z);
+          rig.vehicle.root.add(rig.labelSprite);
+          this.scene.add(rig.vehicle.root);
+        } else if (colorId !== rig.colorId) {
+          rig.colorId = colorId;
+          rig.vehicle.setPaintColor(colorId);
+        }
+        this.emitHud();
+      },
+      onPlayerHorn: (playerId) => {
+        const rig = this.remotePlayers.get(playerId);
+        if (!rig) return;
+        rig.hopVelY = Math.max(rig.hopVelY, 4.2);
+        const dist = Math.hypot(rig.x - this.pos.x, rig.z - this.pos.z);
+        if (dist < 140) {
+          this.audio.playFriendBeep(true);
+        }
+      },
+      onMapChange: (nextMap) => {
+        if (nextMap === this.mapId) return;
+        this.isRemoteMapSync = true;
+        this.setMap(nextMap);
+        this.isRemoteMapSync = false;
+      },
+      onStarCollect: (starIndex) => {
+        this.applyRemoteStarCollect(starIndex);
+      },
+    });
 
     // 6. Particle Pool, Water Ripple Pool & Sky Firework Pool Setup
     this.particlePositions = new Float32Array(this.PARTICLE_MAX * 3);
@@ -918,6 +1039,7 @@ export class MonsterTruckGameEngine {
   public setTruckColor(colorId: TruckColorId): void {
     this.truckColor = colorId;
     this.truck.setPaintColor(colorId);
+    this.network.sendCustomize(this.vehicleType, this.truckColor);
   }
 
   public setVehicleType(type: VehicleType): void {
@@ -935,6 +1057,7 @@ export class MonsterTruckGameEngine {
 
     // Subtle hop so the vehicle swap feels tactile
     this.chassisBounceVel = 2.2;
+    this.network.sendCustomize(this.vehicleType, this.truckColor);
     this.emitHud();
   }
 
@@ -942,6 +1065,9 @@ export class MonsterTruckGameEngine {
     if (mapId === this.mapId) return;
     this.mapId = mapId;
     setActiveTerrainMap(mapId);
+    if (!this.isRemoteMapSync) {
+      this.network.sendMap(mapId);
+    }
 
     // Dispose and rebuild terrain + world props for the new map
     this.scene.remove(this.terrainRig.group);
@@ -1036,6 +1162,197 @@ export class MonsterTruckGameEngine {
     this.emitHud();
   }
 
+  public setMultiplayerCallback(cb: (status: MultiplayerStatus, message?: string) => void): void {
+    this.onMultiplayerChange = cb;
+  }
+
+  public connectMultiplayer(serverUrl: string, room: string, name: string): boolean {
+    return this.network.connect({
+      serverUrl,
+      room,
+      name,
+      mapId: this.mapId,
+      vehicleType: this.vehicleType,
+      colorId: this.truckColor,
+    });
+  }
+
+  public disconnectMultiplayer(): void {
+    this.network.disconnect();
+    this.clearRemotePlayers();
+    this.emitHud();
+  }
+
+  private drawRemoteNameTag(rig: RemotePlayerRig): void {
+    const ctx = rig.labelCanvas.getContext('2d');
+    if (!ctx) return;
+    const w = rig.labelCanvas.width;
+    const h = rig.labelCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.font = 'bold 34px "Plus Jakarta Sans", system-ui, sans-serif';
+    const textW = Math.min(w - 28, ctx.measureText(rig.name).width);
+    const pillW = Math.max(100, textW + 40);
+    const pillX = (w - pillW) / 2;
+
+    ctx.fillStyle = 'rgba(11, 18, 15, 0.88)';
+    ctx.strokeStyle = 'rgba(232, 121, 249, 0.88)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(pillX, 12, pillW, h - 24, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fdf4ff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(rig.name, w / 2, h / 2 + 1, w - 40);
+
+    rig.labelTexture.needsUpdate = true;
+  }
+
+  private upsertRemotePlayer(snap: RemotePlayerSnapshot): void {
+    // Idempotent check: skip duplicate creation if player already exists
+    const existing = this.remotePlayers.get(snap.id);
+    if (existing) {
+      existing.targetX = snap.x;
+      existing.targetY = snap.y;
+      existing.targetZ = snap.z;
+      existing.targetYaw = snap.yaw;
+      return;
+    }
+
+    const vehicle = this.buildVehicle(snap.vehicleType, snap.colorId);
+    const labelCanvas = document.createElement('canvas');
+    labelCanvas.width = 320;
+    labelCanvas.height = 76;
+    const labelTexture = new THREE.CanvasTexture(labelCanvas);
+    labelTexture.colorSpace = THREE.SRGBColorSpace;
+    const labelMat = new THREE.SpriteMaterial({
+      map: labelTexture,
+      depthTest: false,
+      transparent: true,
+    });
+    const labelSprite = new THREE.Sprite(labelMat);
+    labelSprite.scale.set(5.4, 1.28, 1);
+    labelSprite.position.set(0, 4.9, 0);
+    labelSprite.renderOrder = 20;
+    vehicle.root.add(labelSprite);
+
+    vehicle.root.position.set(snap.x, snap.y, snap.z);
+    vehicle.root.rotation.order = 'YXZ';
+    vehicle.root.rotation.set(snap.pitch, snap.yaw, snap.roll);
+    this.scene.add(vehicle.root);
+
+    const rig: RemotePlayerRig = {
+      id: snap.id,
+      name: snap.name,
+      vehicleType: snap.vehicleType,
+      colorId: snap.colorId,
+      vehicle,
+      labelSprite,
+      labelCanvas,
+      labelTexture,
+      x: snap.x,
+      y: snap.y,
+      z: snap.z,
+      yaw: snap.yaw,
+      pitch: snap.pitch,
+      roll: snap.roll,
+      steer: snap.steer,
+      speed: snap.speed,
+      targetX: snap.x,
+      targetY: snap.y,
+      targetZ: snap.z,
+      targetYaw: snap.yaw,
+      targetPitch: snap.pitch,
+      targetRoll: snap.roll,
+      targetSteer: snap.steer,
+      targetSpeed: snap.speed,
+      wheelSpin: 0,
+      hopOffset: 0,
+      hopVelY: 0,
+    };
+
+    this.drawRemoteNameTag(rig);
+    this.remotePlayers.set(snap.id, rig);
+  }
+
+  private removeRemotePlayer(playerId: string): void {
+    const rig = this.remotePlayers.get(playerId);
+    if (!rig) return;
+    this.scene.remove(rig.vehicle.root);
+    rig.vehicle.dispose();
+    rig.labelTexture.dispose();
+    rig.labelSprite.material.dispose();
+    this.remotePlayers.delete(playerId);
+  }
+
+  private clearRemotePlayers(): void {
+    for (const id of Array.from(this.remotePlayers.keys())) {
+      this.removeRemotePlayer(id);
+    }
+  }
+
+  private applyRemoteStarCollect(starIndex: number): void {
+    const stars = this.worldProps.stars;
+    if (starIndex < 0 || starIndex >= stars.length) return;
+    const st = stars[starIndex];
+    if (st.collected) return;
+    st.collected = true;
+    st.group.visible = false;
+    this.starsCollected++;
+    this.audio.playStarChime();
+    if (this.starsCollected >= stars.length && !this.celebrationTriggered) {
+      this.celebrationTriggered = true;
+      this.celebrating = true;
+      this.fireworkShowTimer = 9.5;
+      this.fireworkBurstTimer = 0.05;
+      this.audio.playCelebrationFanfare();
+    }
+    this.emitHud();
+  }
+
+  private updateRemotePlayers(dt: number, elapsed: number): void {
+    const alpha = 1 - Math.exp(-12 * dt);
+    const isNight = this.timeOfDay === 'starlight';
+    this.remotePlayers.forEach((rig) => {
+      rig.x += (rig.targetX - rig.x) * alpha;
+      rig.y += (rig.targetY - rig.y) * alpha;
+      rig.z += (rig.targetZ - rig.z) * alpha;
+      const yawDiff = ((rig.targetYaw - rig.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      rig.yaw += yawDiff * alpha;
+      rig.pitch += (rig.targetPitch - rig.pitch) * alpha;
+      rig.roll += (rig.targetRoll - rig.roll) * alpha;
+      rig.steer += (rig.targetSteer - rig.steer) * alpha;
+      rig.speed += (rig.targetSpeed - rig.speed) * alpha;
+      const wheelR = Math.max(0.4, rig.vehicle.wheelRadius);
+      rig.wheelSpin -= (rig.speed / wheelR) * dt;
+
+      if (rig.hopOffset > 0 || rig.hopVelY > 0) {
+        rig.hopVelY -= 20 * dt;
+        rig.hopOffset += rig.hopVelY * dt;
+        if (rig.hopOffset <= 0) {
+          rig.hopOffset = 0;
+          rig.hopVelY = 0;
+        }
+      }
+
+      rig.vehicle.root.position.set(rig.x, rig.y + rig.hopOffset, rig.z);
+      rig.vehicle.root.rotation.order = 'YXZ';
+      rig.vehicle.root.rotation.set(rig.pitch, rig.yaw, rig.roll);
+      rig.vehicle.setLightsNightMode(isNight);
+      rig.vehicle.updateExtras?.(elapsed, rig.speed);
+
+      rig.vehicle.wheelPivots.fl.rotation.y = rig.steer;
+      rig.vehicle.wheelPivots.fr.rotation.y = rig.steer;
+      rig.vehicle.wheelSpinners.fl.rotation.x = rig.wheelSpin;
+      rig.vehicle.wheelSpinners.fr.rotation.x = rig.wheelSpin;
+      rig.vehicle.wheelSpinners.rl.rotation.x = rig.wheelSpin;
+      rig.vehicle.wheelSpinners.rr.rotation.x = rig.wheelSpin;
+    });
+  }
+
   public setHelperMode(enabled: boolean): void {
     this.helperMode = enabled;
     this.emitHud();
@@ -1128,6 +1445,7 @@ export class MonsterTruckGameEngine {
         if (!this.disposed) this.audio.playFriendBeep(npcReply === 'friend');
       }, 240);
     }
+    this.network.sendHorn();
   }
 
   public dismissCelebration(): void {
@@ -2347,6 +2665,7 @@ export class MonsterTruckGameEngine {
         this.starsCollected++;
         this.audio.playStarChime();
         this.chassisBounceVel += 1.6;
+        this.network.sendStarCollect(i);
         if (this.starsCollected >= stars.length && !this.celebrationTriggered) {
           this.celebrationTriggered = true;
           this.celebrating = true;
@@ -2450,6 +2769,16 @@ export class MonsterTruckGameEngine {
         role: v.role,
         following: v.following,
       }));
+    const remoteMarkers: RemotePlayerMarker[] = [];
+    this.remotePlayers.forEach((rig) => {
+      remoteMarkers.push({
+        id: rig.id,
+        name: rig.name,
+        x: rig.x,
+        z: rig.z,
+        yaw: rig.yaw,
+      });
+    });
     this.onHudUpdate({
       speedKmh: Math.round(Math.abs(this.speed) * 2.8),
       rpm: Math.round(this.rpm),
@@ -2465,6 +2794,7 @@ export class MonsterTruckGameEngine {
       truckYaw: this.yaw,
       uncollectedStars,
       npcMarkers,
+      remotePlayers: remoteMarkers,
       celebrating: this.celebrating,
       helperMode: this.helperMode,
       photoMode: this.photoMode,
@@ -2540,6 +2870,19 @@ export class MonsterTruckGameEngine {
         this.timeOfDay === 'starlight',
         this.worldProps.obstacles
       );
+      this.updateRemotePlayers(dt, elapsed);
+      this.network.sendState({
+        x: this.pos.x,
+        y: this.pos.y,
+        z: this.pos.z,
+        yaw: this.yaw,
+        pitch: this.pitchAngle,
+        roll: this.rollAngle,
+        speed: this.speed,
+        steer: this.steerAngle,
+        airborne: this.airborne,
+        inWater: this.wasInWater,
+      });
 
       // Update 3D floating guide arrow when Helper Mode is active
       if (this.helperMode) {
@@ -2617,6 +2960,8 @@ export class MonsterTruckGameEngine {
     canvas.removeEventListener('wheel', this.handleWheel);
     canvas.removeEventListener('dblclick', this.handleDoubleClick);
 
+    this.network.disconnect();
+    this.clearRemotePlayers();
     this.audio.dispose();
     this.truck.dispose();
     this.npcTraffic.dispose();

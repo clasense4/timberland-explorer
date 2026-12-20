@@ -12,7 +12,7 @@ import {
   groundHeightAt,
   trailFactorAt,
 } from '../game/terrain';
-import type { MapId, NpcMarker, VehicleType } from '../game/types';
+import type { MapId, NpcMarker, RemotePlayerMarker, VehicleType } from '../game/types';
 
 interface BigMapModalProps {
   open: boolean;
@@ -23,6 +23,7 @@ interface BigMapModalProps {
   truckYaw: number;
   uncollectedStars: { x: number; z: number }[];
   npcMarkers?: NpcMarker[];
+  remotePlayers?: RemotePlayerMarker[];
   totalStars: number;
   helperMode: boolean;
   onToggleHelper: () => void;
@@ -89,6 +90,7 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
   truckYaw,
   uncollectedStars,
   npcMarkers = [],
+  remotePlayers = [],
   totalStars,
   helperMode,
   onToggleHelper,
@@ -372,6 +374,30 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
       ctx.restore();
     }
 
+    // Draw online multiplayer players with name labels
+    for (let i = 0; i < remotePlayers.length; i++) {
+      const rp = remotePlayers[i];
+      const pt = toPx(rp.x, rp.z);
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.fillStyle = '#e879f9';
+      ctx.strokeStyle = '#3b0764';
+      ctx.lineWidth = 2;
+      ctx.save();
+      ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-5.5, -5.5, 11, 11);
+      ctx.strokeRect(-5.5, -5.5, 11, 11);
+      ctx.restore();
+      ctx.font = 'bold 11px "Plus Jakarta Sans", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(11, 18, 15, 0.85)';
+      const lw = ctx.measureText(rp.name).width + 8;
+      ctx.fillRect(-lw / 2, -26, lw, 15);
+      ctx.fillStyle = '#fdf4ff';
+      ctx.fillText(rp.name, 0, -15);
+      ctx.restore();
+    }
+
     // Draw Monster Truck Marker
     ctx.save();
     ctx.translate(truckPt.x, truckPt.y);
@@ -388,7 +414,7 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-  }, [open, mapId, truckX, truckZ, truckYaw, uncollectedStars, npcMarkers, helperMode]);
+  }, [open, mapId, truckX, truckZ, truckYaw, uncollectedStars, npcMarkers, remotePlayers, helperMode]);
 
   if (!open) return null;
 
@@ -512,6 +538,12 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
             <span className="inline-block h-2 w-2 rounded-full bg-slate-200" />
             Traffic
           </span>
+          {remotePlayers.length > 0 && (
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-2.5 rotate-45 bg-fuchsia-400" />
+              Online Players
+            </span>
+          )}
         </div>
       </div>
     </div>

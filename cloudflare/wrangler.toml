@@ -1,0 +1,18 @@
+name = "timberland-multiplayer"
+main = "src/worker.ts"
+compatibility_date = "2025-05-01"
+
+[durable_objects]
+bindings = [
+  { name = "GAME_ROOMS", class_name = "GameRoom" }
+]
+
+# SQLite-backed Durable Objects work on Cloudflare's free plan
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]
+
+# Optional: lock WebSocket connections to specific comma-separated origins.
+# Leave empty to allow any origin (handy while testing from AI Studio preview & local dev).
+[vars]
+ALLOWED_ORIGINS = ""

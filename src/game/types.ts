@@ -146,6 +146,34 @@ export interface NpcMarker {
 
 export type PhotoFilter = 'none' | 'warm' | 'cool' | 'noir';
 
+export type MultiplayerStatus = 'offline' | 'connecting' | 'connected' | 'reconnecting' | 'error';
+
+export interface RemotePlayerSnapshot {
+  id: string;
+  name: string;
+  mapId: MapId;
+  vehicleType: VehicleType;
+  colorId: TruckColorId;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+  speed: number;
+  steer: number;
+  airborne: boolean;
+  inWater: boolean;
+}
+
+export interface RemotePlayerMarker {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
 export interface HudSnapshot {
   speedKmh: number;
   rpm: number;
@@ -161,6 +189,7 @@ export interface HudSnapshot {
   truckYaw: number;
   uncollectedStars: { x: number; z: number }[];
   npcMarkers: NpcMarker[];
+  remotePlayers: RemotePlayerMarker[];
   celebrating: boolean;
   helperMode: boolean;
   photoMode: boolean;

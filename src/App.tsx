@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { HudOverlay } from './components/HudOverlay';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { MonsterTruckGameEngine } from './game/engine';
+import { sanitizeNickname, sanitizeRoomCode, sanitizeWsUrl } from './game/network';
 import type {
   CameraMode,
   HudSnapshot,
   InputState,
   MapId,
+  MultiplayerStatus,
   MusicTrackId,
   PhotoFilter,
   TimeOfDay,
@@ -37,6 +39,30 @@ export default function App() {
   });
   const [companionsEnabled, setCompanionsEnabled] = useState(true);
   const [bigMapOpen, setBigMapOpen] = useState(false);
+  const [mpOpen, setMpOpen] = useState(false);
+  const [mpStatus, setMpStatus] = useState<MultiplayerStatus>('offline');
+  const [mpMessage, setMpMessage] = useState<string | undefined>(undefined);
+  const [mpServerUrl, setMpServerUrl] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const qWs = new URLSearchParams(window.location.search).get('ws');
+    if (qWs) {
+      const valid = sanitizeWsUrl(qWs);
+      if (valid) return valid;
+    }
+    const saved = window.localStorage.getItem('timberland:mpUrl');
+    if (saved) return saved;
+    return import.meta.env.VITE_MULTIPLAYER_URL || '';
+  });
+  const [mpRoomCode, setMpRoomCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'family';
+    const qRoom = new URLSearchParams(window.location.search).get('room');
+    if (qRoom) return sanitizeRoomCode(qRoom);
+    return window.localStorage.getItem('timberland:mpRoom') || 'family';
+  });
+  const [mpNickname, setMpNickname] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'Explorer';
+    return window.localStorage.getItem('timberland:mpName') || 'Explorer';
+  });
   const [photoFilter, setPhotoFilter] = useState<PhotoFilter>('none');
   const [webglError, setWebglError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
@@ -55,6 +81,7 @@ export default function App() {
     truckYaw: 0,
     uncollectedStars: [],
     npcMarkers: [],
+    remotePlayers: [],
     celebrating: false,
     helperMode: false,
     photoMode: false,
@@ -82,6 +109,10 @@ export default function App() {
     engine.setCompanionsEnabled(companionsEnabled);
     engine.audio.setMusicTrack(musicTrack);
     engine.audio.setMuted(muted);
+    engine.setMultiplayerCallback((status, message) => {
+      setMpStatus(status);
+      setMpMessage(message);
+    });
 
     const handleKey = (down: boolean) => (e: KeyboardEvent) => {
       const code = e.code;
@@ -215,6 +246,28 @@ export default function App() {
     });
   }, []);
 
+  const handleConnectMp = useCallback((serverUrl: string, room: string, name: string) => {
+    const cleanUrl = sanitizeWsUrl(serverUrl);
+    if (!cleanUrl) return;
+    const cleanRoom = sanitizeRoomCode(room);
+    const cleanName = sanitizeNickname(name);
+    setMpServerUrl(cleanUrl);
+    setMpRoomCode(cleanRoom);
+    setMpNickname(cleanName);
+    try {
+      window.localStorage.setItem('timberland:mpUrl', cleanUrl);
+      window.localStorage.setItem('timberland:mpRoom', cleanRoom);
+      window.localStorage.setItem('timberland:mpName', cleanName);
+    } catch {
+      // Ignore storage errors
+    }
+    engineRef.current?.connectMultiplayer(cleanUrl, cleanRoom, cleanName);
+  }, []);
+
+  const handleDisconnectMp = useCallback(() => {
+    engineRef.current?.disconnectMultiplayer();
+  }, []);
+
   const handleToggleHelper = useCallback(() => {
     engineRef.current?.toggleHelperMode();
   }, []);
@@ -304,6 +357,15 @@ export default function App() {
         companionsEnabled={companionsEnabled}
         bigMapOpen={bigMapOpen}
         photoFilter={photoFilter}
+        mpOpen={mpOpen}
+        mpStatus={mpStatus}
+        mpMessage={mpMessage}
+        mpServerUrl={mpServerUrl}
+        mpRoomCode={mpRoomCode}
+        mpNickname={mpNickname}
+        onSetMpOpen={setMpOpen}
+        onConnectMp={handleConnectMp}
+        onDisconnectMp={handleDisconnectMp}
         onSelectMap={handleSelectMap}
         onSelectVehicle={handleSelectVehicle}
         onSelectColor={handleSelectColor}

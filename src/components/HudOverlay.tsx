@@ -34,6 +34,7 @@ import {
   type HudSnapshot,
   type InputState,
   type MapId,
+  type MultiplayerStatus,
   type MusicTrackId,
   type PhotoFilter,
   type TimeOfDay,
@@ -42,6 +43,7 @@ import {
 } from '../game/types';
 import { BigMapModal } from './BigMapModal';
 import { MiniMapRadar } from './MiniMapRadar';
+import { MultiplayerModal } from './MultiplayerModal';
 import { PWAInstallButton } from './PWAInstallButton';
 
 type DockTab = 'drive' | 'garage' | 'world' | 'camera';
@@ -60,6 +62,15 @@ interface HudOverlayProps {
   companionsEnabled: boolean;
   bigMapOpen: boolean;
   photoFilter: PhotoFilter;
+  mpOpen: boolean;
+  mpStatus: MultiplayerStatus;
+  mpMessage?: string;
+  mpServerUrl: string;
+  mpRoomCode: string;
+  mpNickname: string;
+  onSetMpOpen: (open: boolean) => void;
+  onConnectMp: (serverUrl: string, room: string, name: string) => void;
+  onDisconnectMp: () => void;
   onSelectMap: (mapId: MapId) => void;
   onSelectVehicle: (vehicleType: VehicleType) => void;
   onSelectColor: (color: TruckColorId) => void;
@@ -267,6 +278,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   companionsEnabled,
   bigMapOpen,
   photoFilter,
+  mpOpen,
+  mpStatus,
+  mpMessage,
+  mpServerUrl,
+  mpRoomCode,
+  mpNickname,
+  onSetMpOpen,
+  onConnectMp,
+  onDisconnectMp,
   onSelectMap,
   onSelectVehicle,
   onSelectColor,
@@ -621,6 +641,31 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <span className="hidden md:inline">Drive Pad</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => onSetMpOpen(true)}
+                className={`flex h-10 min-w-[40px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-fuchsia-400 whitespace-nowrap shrink-0 sm:px-3 ${
+                  mpStatus === 'connected'
+                    ? 'border-fuchsia-400/65 text-fuchsia-100'
+                    : 'border-white/12 text-stone-100 hover:bg-white/12'
+                }`}
+                style={{
+                  backgroundColor:
+                    mpStatus === 'connected' ? 'rgba(74, 4, 78, 0.85)' : HUD_SURFACE,
+                }}
+                title="Drive together online via Cloudflare Worker"
+                aria-label="Open online multiplayer menu"
+              >
+                <Users
+                  className={`h-4 w-4 shrink-0 ${
+                    mpStatus === 'connected' ? 'text-fuchsia-300' : 'text-fuchsia-300'
+                  }`}
+                />
+                <span className="hidden md:inline">
+                  {mpStatus === 'connected' ? `${hud.remotePlayers.length + 1} Online` : 'Online'}
+                </span>
+              </button>
+
               <PWAInstallButton compact />
             </div>
 
@@ -851,6 +896,25 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                     <Gamepad2 className="h-4 w-4 shrink-0" />
                     <span>{touchPadOpen ? 'Hide Drive Pad' : 'Show Drive Pad'}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onSetMpOpen(true);
+                    }}
+                    className={`flex min-h-[38px] items-center gap-2 rounded-xl px-3 text-xs font-semibold transition-colors ${
+                      mpStatus === 'connected'
+                        ? 'bg-fuchsia-500/25 text-fuchsia-200 border border-fuchsia-400/40'
+                        : 'bg-white/8 text-stone-100 hover:bg-white/15'
+                    }`}
+                  >
+                    <Users className="h-4 w-4 shrink-0 text-fuchsia-300" />
+                    <span>
+                      {mpStatus === 'connected'
+                        ? `Online (${hud.remotePlayers.length + 1})`
+                        : 'Play Online'}
+                    </span>
+                  </button>
                   <PWAInstallButton fullWidth />
                 </div>
               )}
@@ -864,6 +928,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             truckYaw={hud.truckYaw}
             uncollectedStars={hud.uncollectedStars}
             npcMarkers={hud.npcMarkers}
+            remotePlayers={hud.remotePlayers}
             helperMode={hud.helperMode}
             onOpenBigMap={() => onSetBigMapOpen(true)}
           />
@@ -1344,10 +1409,24 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         truckYaw={hud.truckYaw}
         uncollectedStars={hud.uncollectedStars}
         npcMarkers={hud.npcMarkers}
+        remotePlayers={hud.remotePlayers}
         totalStars={hud.totalStars}
         helperMode={hud.helperMode}
         onToggleHelper={onToggleHelper}
         onClose={() => onSetBigMapOpen(false)}
+      />
+
+      <MultiplayerModal
+        open={mpOpen}
+        status={mpStatus}
+        statusMessage={mpMessage}
+        serverUrl={mpServerUrl}
+        roomCode={mpRoomCode}
+        nickname={mpNickname}
+        remotePlayers={hud.remotePlayers}
+        onClose={() => onSetMpOpen(false)}
+        onConnect={onConnectMp}
+        onDisconnect={onDisconnectMp}
       />
     </div>
   );

@@ -11,7 +11,7 @@ import {
   groundHeightAt,
   trailFactorAt,
 } from '../game/terrain';
-import type { MapId, NpcMarker } from '../game/types';
+import type { MapId, NpcMarker, RemotePlayerMarker } from '../game/types';
 
 interface MiniMapRadarProps {
   mapId: MapId;
@@ -20,6 +20,7 @@ interface MiniMapRadarProps {
   truckYaw: number;
   uncollectedStars: { x: number; z: number }[];
   npcMarkers?: NpcMarker[];
+  remotePlayers?: RemotePlayerMarker[];
   helperMode: boolean;
   onOpenBigMap: () => void;
 }
@@ -63,6 +64,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
   truckYaw,
   uncollectedStars,
   npcMarkers = [],
+  remotePlayers = [],
   helperMode,
   onOpenBigMap,
 }) => {
@@ -347,6 +349,33 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
       ctx.restore();
     }
 
+    // Draw online multiplayer players (clamped to radar edge if far away so you can find each other!)
+    for (let i = 0; i < remotePlayers.length; i++) {
+      const rp = remotePlayers[i];
+      const dx = rp.x - truckX;
+      const dz = rp.z - truckZ;
+      const localRight = dx * rx + dz * rz;
+      const localAhead = dx * fx + dz * fz;
+      let px = localRight * screenPxPerMeter;
+      let py = -localAhead * screenPxPerMeter;
+      const dist = Math.hypot(px, py);
+      const maxEdge = radius - 7;
+      if (dist > maxEdge) {
+        const s = maxEdge / dist;
+        px *= s;
+        py *= s;
+      }
+      ctx.save();
+      ctx.translate(cx + px, cy + py);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#e879f9';
+      ctx.strokeStyle = '#3b0764';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-3.6, -3.6, 7.2, 7.2);
+      ctx.strokeRect(-3.6, -3.6, 7.2, 7.2);
+      ctx.restore();
+    }
+
     ctx.restore();
 
     ctx.strokeStyle = helperMode ? 'rgba(250, 204, 21, 0.72)' : 'rgba(255, 255, 255, 0.28)';
@@ -377,7 +406,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-  }, [mapId, truckX, truckZ, truckYaw, uncollectedStars, npcMarkers, helperMode]);
+  }, [mapId, truckX, truckZ, truckYaw, uncollectedStars, npcMarkers, remotePlayers, helperMode]);
 
   return (
     <button
