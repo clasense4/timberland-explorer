@@ -6,6 +6,7 @@ import type {
   HudSnapshot,
   InputState,
   MapId,
+  PhotoFilter,
   TimeOfDay,
   TruckColorId,
   VehicleType,
@@ -22,6 +23,9 @@ export default function App() {
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [muted, setMuted] = useState(false);
   const [bigMapOpen, setBigMapOpen] = useState(false);
+  const [photoFilter, setPhotoFilter] = useState<PhotoFilter>('none');
+  const [webglError, setWebglError] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const [hud, setHud] = useState<HudSnapshot>({
     speedKmh: 0,
     rpm: 850,
@@ -36,8 +40,10 @@ export default function App() {
     truckZ: 8,
     truckYaw: 0,
     uncollectedStars: [],
+    npcMarkers: [],
     celebrating: false,
     helperMode: false,
+    photoMode: false,
     mapId: 'timberland',
     vehicleType: 'truck',
   });
@@ -46,9 +52,16 @@ export default function App() {
     const mountEl = canvasMountRef.current;
     if (!mountEl) return;
 
-    const engine = new MonsterTruckGameEngine(mountEl, (snapshot) => {
-      setHud(snapshot);
-    });
+    let engine: MonsterTruckGameEngine;
+    try {
+      setWebglError(false);
+      engine = new MonsterTruckGameEngine(mountEl, (snapshot) => {
+        setHud(snapshot);
+      });
+    } catch {
+      setWebglError(true);
+      return;
+    }
     engineRef.current = engine;
 
     const handleKey = (down: boolean) => (e: KeyboardEvent) => {
@@ -75,8 +88,15 @@ export default function App() {
         if (code === 'KeyH') engine.honk();
         if (code === 'KeyR') engine.resetTruck();
         if (code === 'KeyG') engine.toggleHelperMode();
+        if (code === 'KeyP') {
+          setBigMapOpen(false);
+          engine.togglePhotoMode();
+        }
         if (code === 'KeyM') setBigMapOpen((prev) => !prev);
-        if (code === 'Escape') setBigMapOpen(false);
+        if (code === 'Escape') {
+          setBigMapOpen(false);
+          engine.setPhotoMode(false);
+        }
       }
     };
 
@@ -102,7 +122,7 @@ export default function App() {
       engine.dispose();
       engineRef.current = null;
     };
-  }, []);
+  }, [retryKey]);
 
   const handleSelectMap = useCallback((nextMap: MapId) => {
     setMapId(nextMap);
@@ -145,6 +165,20 @@ export default function App() {
     engineRef.current?.toggleHelperMode();
   }, []);
 
+  const handleTogglePhotoMode = useCallback(() => {
+    setBigMapOpen(false);
+    engineRef.current?.togglePhotoMode();
+  }, []);
+
+  const handleSelectPhotoFilter = useCallback((filter: PhotoFilter) => {
+    setPhotoFilter(filter);
+    engineRef.current?.setPhotoFilter(filter);
+  }, []);
+
+  const handleCapturePhoto = useCallback(() => {
+    engineRef.current?.capturePhoto(photoFilter);
+  }, [photoFilter]);
+
   const handleHonk = useCallback(() => {
     engineRef.current?.honk();
   }, []);
@@ -174,18 +208,29 @@ export default function App() {
         onPointerDown={() => engineRef.current?.audio.unlock()}
       />
 
-      {hud.webglLost && (
+      {(hud.webglLost || webglError) && (
         <div
           className="fixed inset-0 z-30 flex items-center justify-center p-6 text-center"
           style={{ backgroundColor: 'rgba(13, 23, 18, 0.94)' }}
         >
           <div className="max-w-md rounded-2xl border border-white/15 bg-[#16241d] p-6 shadow-2xl">
             <h2 className="font-display text-xl font-bold text-white">
-              Restoring 3D Mountain Forest
+              {webglError ? '3D Graphics Unavailable' : 'Restoring 3D World'}
             </h2>
             <p className="mt-2 text-sm text-stone-300">
-              Your browser temporarily paused WebGL graphics. Refresh the page if the 3D valley does not resume automatically.
+              {webglError
+                ? 'Your browser could not start WebGL 3D graphics in this view. Try opening the app in a regular Chrome tab with hardware acceleration enabled, or click Retry below.'
+                : 'Your browser temporarily paused WebGL graphics. Refresh the page if the 3D world does not resume automatically.'}
             </p>
+            {webglError && (
+              <button
+                type="button"
+                onClick={() => setRetryKey((k) => k + 1)}
+                className="mt-4 rounded-xl bg-amber-400 px-4 py-2 text-sm font-bold text-stone-950 transition-colors hover:bg-amber-300"
+              >
+                Retry 3D
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -199,6 +244,7 @@ export default function App() {
         cameraMode={cameraMode}
         muted={muted}
         bigMapOpen={bigMapOpen}
+        photoFilter={photoFilter}
         onSelectMap={handleSelectMap}
         onSelectVehicle={handleSelectVehicle}
         onSelectColor={handleSelectColor}
@@ -207,6 +253,9 @@ export default function App() {
         onRecenterCamera={handleRecenterCamera}
         onToggleMute={handleToggleMute}
         onToggleHelper={handleToggleHelper}
+        onTogglePhotoMode={handleTogglePhotoMode}
+        onSelectPhotoFilter={handleSelectPhotoFilter}
+        onCapturePhoto={handleCapturePhoto}
         onSetBigMapOpen={setBigMapOpen}
         onHonk={handleHonk}
         onJump={handleJump}

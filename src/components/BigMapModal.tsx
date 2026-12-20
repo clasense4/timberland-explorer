@@ -12,7 +12,7 @@ import {
   groundHeightAt,
   trailFactorAt,
 } from '../game/terrain';
-import type { MapId, VehicleType } from '../game/types';
+import type { MapId, NpcMarker, VehicleType } from '../game/types';
 
 interface BigMapModalProps {
   open: boolean;
@@ -22,6 +22,7 @@ interface BigMapModalProps {
   truckZ: number;
   truckYaw: number;
   uncollectedStars: { x: number; z: number }[];
+  npcMarkers?: NpcMarker[];
   totalStars: number;
   helperMode: boolean;
   onToggleHelper: () => void;
@@ -87,6 +88,7 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
   truckZ,
   truckYaw,
   uncollectedStars,
+  npcMarkers = [],
   totalStars,
   helperMode,
   onToggleHelper,
@@ -326,6 +328,39 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
       ctx.restore();
     }
 
+    // Draw AI traffic & roaming friends
+    for (let i = 0; i < npcMarkers.length; i++) {
+      const m = npcMarkers[i];
+      const pt = toPx(m.x, m.z);
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      if (m.role === 'friend') {
+        if (m.following) {
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.95)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#22d3ee';
+        ctx.strokeStyle = '#083344';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.6)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Draw Monster Truck Marker
     ctx.save();
     ctx.translate(truckPt.x, truckPt.y);
@@ -342,7 +377,7 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-  }, [open, mapId, truckX, truckZ, truckYaw, uncollectedStars, helperMode]);
+  }, [open, mapId, truckX, truckZ, truckYaw, uncollectedStars, npcMarkers, helperMode]);
 
   if (!open) return null;
 
@@ -447,6 +482,14 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
               }`}
             />
             Bridges
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-cyan-400" />
+            Friends
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-2 w-2 rounded-full bg-slate-200" />
+            Traffic
           </span>
         </div>
       </div>

@@ -77,6 +77,16 @@ export interface InputState {
   jump: boolean;
 }
 
+export interface NpcMarker {
+  x: number;
+  z: number;
+  yaw: number;
+  role: 'traffic' | 'friend';
+  following: boolean;
+}
+
+export type PhotoFilter = 'none' | 'warm' | 'cool' | 'noir';
+
 export interface HudSnapshot {
   speedKmh: number;
   rpm: number;
@@ -91,8 +101,10 @@ export interface HudSnapshot {
   truckZ: number;
   truckYaw: number;
   uncollectedStars: { x: number; z: number }[];
+  npcMarkers: NpcMarker[];
   celebrating: boolean;
   helperMode: boolean;
+  photoMode: boolean;
   mapId: MapId;
   vehicleType: VehicleType;
 }

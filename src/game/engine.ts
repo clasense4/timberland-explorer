@@ -23,10 +23,12 @@ import type {
   HudSnapshot,
   InputState,
   MapId,
+  PhotoFilter,
   TimeOfDay,
   TruckColorId,
   VehicleType,
 } from './types';
+import { createNpcTrafficRig } from './npcVehicles';
 import { createWorldProps } from './worldProps';
 
 // Pre-allocated math helpers outside render loop (zero per-frame GC)
@@ -341,6 +343,7 @@ export class MonsterTruckGameEngine {
   private terrainRig: ReturnType<typeof createTerrainAndWater>;
   private truck: ReturnType<typeof createMonsterTruck>;
   private worldProps: ReturnType<typeof createWorldProps>;
+  private npcTraffic: ReturnType<typeof createNpcTrafficRig>;
   public audio: ProceduralAudio;
 
   // Particle pool for tire dust, water splashes & prop smash sparks
@@ -432,6 +435,8 @@ export class MonsterTruckGameEngine {
   private helperArrowGeo2: THREE.BufferGeometry;
   private helperArrowMat: THREE.MeshStandardMaterial;
   private helperArrowYaw = 0;
+  private photoMode = false;
+  private photoFilter: PhotoFilter = 'none';
   private webglLost = false;
 
   // Loop & lifecycle
@@ -450,24 +455,48 @@ export class MonsterTruckGameEngine {
     this.onHudUpdate = onHudUpdate;
     this.audio = new ProceduralAudio();
 
-    // 1. Software WebGL detection
-    this.isSoftwareGl = (() => {
-      const probe = document.createElement('canvas').getContext('webgl2');
-      if (!probe) return true;
-      const ext = probe.getExtension('WEBGL_debug_renderer_info');
-      const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
-      const gpu = String(probe.getParameter(param));
-      probe.getExtension('WEBGL_lose_context')?.loseContext();
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-    })();
-
-    // 2. Renderer setup
+    // 1. Safe WebGLRenderer setup (avoid throwaway probe contexts & rigid high-performance hints)
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer | null = null;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'default',
+        failIfMajorPerformanceCaveat: false,
+      });
+    } catch {
+      const fallbackCanvas = document.createElement('canvas');
+      const fallbackGl =
+        fallbackCanvas.getContext('webgl2', { antialias: false, failIfMajorPerformanceCaveat: false }) ||
+        fallbackCanvas.getContext('webgl', { antialias: false, failIfMajorPerformanceCaveat: false }) ||
+        fallbackCanvas.getContext('experimental-webgl', { antialias: false, failIfMajorPerformanceCaveat: false });
+      if (!fallbackGl) {
+        throw new Error('WEBGL_UNAVAILABLE');
+      }
+      renderer = new THREE.WebGLRenderer({
+        canvas: fallbackCanvas,
+        context: fallbackGl as WebGLRenderingContext,
+        antialias: false,
+        powerPreference: 'default',
+        failIfMajorPerformanceCaveat: false,
+      });
+    }
+    this.renderer = renderer;
+
+    // 2. Detect software WebGL directly from the active context (no extra context created/lost)
+    this.isSoftwareGl = (() => {
+      try {
+        const gl = this.renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param) ?? '');
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render|Disabled/i.test(gpu);
+      } catch {
+        return true;
+      }
+    })();
+
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -550,6 +579,9 @@ export class MonsterTruckGameEngine {
 
     this.worldProps = createWorldProps(this.textures, this.mapId);
     this.scene.add(this.worldProps.group);
+
+    this.npcTraffic = createNpcTrafficRig(this.textures, this.mapId);
+    this.scene.add(this.npcTraffic.group);
 
     // 6. Particle Pool, Water Ripple Pool & Sky Firework Pool Setup
     this.particlePositions = new Float32Array(this.PARTICLE_MAX * 3);
@@ -727,8 +759,8 @@ export class MonsterTruckGameEngine {
     e.preventDefault();
     this.orbitZoomScale = THREE.MathUtils.clamp(
       this.orbitZoomScale + e.deltaY * 0.0008,
-      0.65,
-      1.95
+      this.photoMode ? 0.42 : 0.65,
+      this.photoMode ? 2.5 : 1.95
     );
   };
 
@@ -822,11 +854,15 @@ export class MonsterTruckGameEngine {
     this.terrainRig.dispose();
     this.scene.remove(this.worldProps.group);
     this.worldProps.dispose();
+    this.scene.remove(this.npcTraffic.group);
+    this.npcTraffic.dispose();
 
     this.terrainRig = createTerrainAndWater(this.textures, mapId);
     this.scene.add(this.terrainRig.group);
     this.worldProps = createWorldProps(this.textures, mapId);
     this.scene.add(this.worldProps.group);
+    this.npcTraffic = createNpcTrafficRig(this.textures, mapId);
+    this.scene.add(this.npcTraffic.group);
 
     // Apply matching sky & lighting palette
     this.setTimeOfDay(this.timeOfDay);
@@ -893,12 +929,82 @@ export class MonsterTruckGameEngine {
     this.setHelperMode(!this.helperMode);
   }
 
+  private getFilterCss(filter: PhotoFilter): string {
+    if (filter === 'warm') return 'contrast(1.06) saturate(1.22) sepia(0.18)';
+    if (filter === 'cool') return 'contrast(1.05) saturate(1.08) hue-rotate(12deg) brightness(1.03)';
+    if (filter === 'noir') return 'grayscale(1) contrast(1.18)';
+    return 'none';
+  }
+
+  public setPhotoMode(enabled: boolean): void {
+    this.photoMode = enabled;
+    if (!enabled) {
+      this.photoFilter = 'none';
+      this.renderer.domElement.style.filter = 'none';
+      this.orbitZoomScale = THREE.MathUtils.clamp(this.orbitZoomScale, 0.65, 1.95);
+    } else {
+      this.renderer.domElement.style.filter = this.getFilterCss(this.photoFilter);
+    }
+    this.emitHud();
+  }
+
+  public togglePhotoMode(): void {
+    this.setPhotoMode(!this.photoMode);
+  }
+
+  public setPhotoFilter(filter: PhotoFilter): void {
+    this.photoFilter = filter;
+    this.renderer.domElement.style.filter = this.photoMode ? this.getFilterCss(filter) : 'none';
+  }
+
+  public capturePhoto(filter: PhotoFilter = this.photoFilter): void {
+    this.audio.playCameraShutter();
+    this.renderer.render(this.scene, this.camera);
+    const srcCanvas = this.renderer.domElement;
+    const out = document.createElement('canvas');
+    out.width = srcCanvas.width;
+    out.height = srcCanvas.height;
+    const ctx = out.getContext('2d');
+    if (!ctx) return;
+
+    const cssFilter = this.getFilterCss(filter);
+    ctx.filter = cssFilter === 'none' ? 'none' : cssFilter;
+    ctx.drawImage(srcCanvas, 0, 0);
+    ctx.filter = 'none';
+
+    // Subtle cinematic edge vignette for polished snapshots
+    const grad = ctx.createRadialGradient(
+      out.width / 2,
+      out.height / 2,
+      Math.min(out.width, out.height) * 0.38,
+      out.width / 2,
+      out.height / 2,
+      Math.max(out.width, out.height) * 0.72
+    );
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.24)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, out.width, out.height);
+
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    link.download = `explorer-photo-${stamp}.png`;
+    link.href = out.toDataURL('image/png');
+    link.click();
+  }
+
   public honk(): void {
     this.audio.playHorn(this.vehicleType);
     this.chassisBounceVel += this.vehicleType === 'buggy' ? 1.5 : 2.2;
     const reacted = this.worldProps.reactAnimalsToTruck(this.pos.x, this.pos.z, true);
     if (reacted) {
       this.audio.playAnimalChirp(reacted);
+    }
+    const npcReply = this.npcTraffic.reactToHorn(this.pos.x, this.pos.z);
+    if (npcReply) {
+      window.setTimeout(() => {
+        if (!this.disposed) this.audio.playFriendBeep(npcReply === 'friend');
+      }, 240);
     }
   }
 
@@ -2051,6 +2157,36 @@ export class MonsterTruckGameEngine {
       }
     }
 
+    // Gentle bouncy collisions with AI traffic & roaming friends
+    const npcs = this.npcTraffic.vehicles;
+    const playerRad = 2.1 * vehicleScale;
+    for (let i = 0; i < npcs.length; i++) {
+      const nv = npcs[i];
+      if (this.pos.y >= nv.y + nv.topY - 0.25) continue;
+      const dx = this.pos.x - nv.x;
+      const dz = this.pos.z - nv.z;
+      const minD = playerRad + nv.radius;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minD * minD && dSq > 0.0001) {
+        const d = Math.sqrt(dSq);
+        const nx = dx / d;
+        const nz = dz / d;
+        const overlap = minD - d;
+        this.pos.x += nx * overlap * 0.65;
+        this.pos.z += nz * overlap * 0.65;
+        this.npcTraffic.handlePlayerBump(nv, -nx, -nz, Math.abs(this.speed));
+        const inward = fx * this.speed * nx + fz * this.speed * nz;
+        if (inward < 0) {
+          this.speed *= 0.72;
+          this.chassisBounceVel += nv.role === 'friend' ? 1.8 : 1.1;
+          if (nv.beepCooldown <= 0) {
+            nv.beepCooldown = 1.6;
+            this.audio.playFriendBeep(nv.role === 'friend');
+          }
+        }
+      }
+    }
+
     // Forest Animal Proximity Reactions
     this.animalCheckTimer += dt;
     if (this.animalCheckTimer >= 0.25) {
@@ -2167,6 +2303,13 @@ export class MonsterTruckGameEngine {
         uncollectedStars.push({ x: st.x, z: st.z });
       }
     }
+    const npcMarkers = this.npcTraffic.vehicles.map((v) => ({
+      x: v.x,
+      z: v.z,
+      yaw: v.yaw,
+      role: v.role,
+      following: v.following,
+    }));
     this.onHudUpdate({
       speedKmh: Math.round(Math.abs(this.speed) * 2.8),
       rpm: Math.round(this.rpm),
@@ -2181,8 +2324,10 @@ export class MonsterTruckGameEngine {
       truckZ: this.pos.z,
       truckYaw: this.yaw,
       uncollectedStars,
+      npcMarkers,
       celebrating: this.celebrating,
       helperMode: this.helperMode,
+      photoMode: this.photoMode,
       mapId: this.mapId,
       vehicleType: this.vehicleType,
     });
@@ -2227,52 +2372,79 @@ export class MonsterTruckGameEngine {
     const dt = Math.min(rawDelta, 0.05);
     const elapsed = this.clock.elapsedTime;
 
-    this.updatePhysics(dt);
-    this.updateParticles(dt);
-    this.truck.updateExtras?.(elapsed, this.speed);
-    this.worldProps.update(elapsed, dt, this.timeOfDay === 'starlight', this.helperMode);
+    // Live crossfading biome soundscape (works even while paused in Photo Mode)
+    const biomeWeights =
+      this.mapId === 'grand'
+        ? getGrandBiomeWeights(this.pos.x, this.pos.z)
+        : this.mapId === 'canyon'
+          ? { wood: 0, desert: 1, city: 0, ice: 0 }
+          : this.mapId === 'city'
+            ? { wood: 0, desert: 0, city: 1, ice: 0 }
+            : { wood: 1, desert: 0, city: 0, ice: 0 };
+    this.audio.updateBiomeAmbience(dt, elapsed, biomeWeights, this.timeOfDay === 'starlight');
 
-    // Update 3D floating guide arrow when Helper Mode is active
-    if (this.helperMode) {
-      let nearestDistSq = Infinity;
-      let nearestX = 0;
-      let nearestZ = 0;
-      let foundStar = false;
-      const stars = this.worldProps.stars;
-      for (let i = 0; i < stars.length; i++) {
-        const st = stars[i];
-        if (st.collected) continue;
-        const dx = st.x - this.pos.x;
-        const dz = st.z - this.pos.z;
-        const dSq = dx * dx + dz * dz;
-        if (dSq < nearestDistSq) {
-          nearestDistSq = dSq;
-          nearestX = st.x;
-          nearestZ = st.z;
-          foundStar = true;
+    if (!this.photoMode) {
+      this.updatePhysics(dt);
+      this.updateParticles(dt);
+      this.truck.updateExtras?.(elapsed, this.speed);
+      this.worldProps.update(elapsed, dt, this.timeOfDay === 'starlight', this.helperMode);
+      this.npcTraffic.update(
+        dt,
+        elapsed,
+        this.pos.x,
+        this.pos.y,
+        this.pos.z,
+        this.yaw,
+        this.timeOfDay === 'starlight',
+        this.worldProps.obstacles
+      );
+
+      // Update 3D floating guide arrow when Helper Mode is active
+      if (this.helperMode) {
+        let nearestDistSq = Infinity;
+        let nearestX = 0;
+        let nearestZ = 0;
+        let foundStar = false;
+        const stars = this.worldProps.stars;
+        for (let i = 0; i < stars.length; i++) {
+          const st = stars[i];
+          if (st.collected) continue;
+          const dx = st.x - this.pos.x;
+          const dz = st.z - this.pos.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < nearestDistSq) {
+            nearestDistSq = dSq;
+            nearestX = st.x;
+            nearestZ = st.z;
+            foundStar = true;
+          }
         }
-      }
-      if (foundStar) {
-        this.helperArrowGroup.visible = true;
-        const targetYaw = Math.atan2(-(nearestX - this.pos.x), -(nearestZ - this.pos.z));
-        const delta = ((targetYaw - this.helperArrowYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-        this.helperArrowYaw += delta * (1 - Math.exp(-10 * dt));
-        this.helperArrowGroup.position.set(
-          this.pos.x,
-          this.pos.y + 2.85 + Math.sin(elapsed * 4.2) * 0.14,
-          this.pos.z
-        );
-        this.helperArrowGroup.rotation.set(0, this.helperArrowYaw, 0);
+        if (foundStar) {
+          this.helperArrowGroup.visible = true;
+          const targetYaw = Math.atan2(-(nearestX - this.pos.x), -(nearestZ - this.pos.z));
+          const delta = ((targetYaw - this.helperArrowYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          this.helperArrowYaw += delta * (1 - Math.exp(-10 * dt));
+          this.helperArrowGroup.position.set(
+            this.pos.x,
+            this.pos.y + 2.85 + Math.sin(elapsed * 4.2) * 0.14,
+            this.pos.z
+          );
+          this.helperArrowGroup.rotation.set(0, this.helperArrowYaw, 0);
+        } else {
+          this.helperArrowGroup.visible = false;
+        }
       } else {
         this.helperArrowGroup.visible = false;
       }
+
+      this.terrainRig.waterMesh.position.y = WATER_LEVEL + Math.sin(elapsed * 1.8) * 0.035;
+      this.textures.waterRippleMap.offset.x = (this.textures.waterRippleMap.offset.x + dt * 0.06) % 1;
+      this.textures.waterRippleMap.offset.y = (this.textures.waterRippleMap.offset.y + dt * 0.035) % 1;
     } else {
+      // Hide helper arrow during crisp Photo Mode shots
       this.helperArrowGroup.visible = false;
     }
 
-    this.terrainRig.waterMesh.position.y = WATER_LEVEL + Math.sin(elapsed * 1.8) * 0.035;
-    this.textures.waterRippleMap.offset.x = (this.textures.waterRippleMap.offset.x + dt * 0.06) % 1;
-    this.textures.waterRippleMap.offset.y = (this.textures.waterRippleMap.offset.y + dt * 0.035) % 1;
     this.updateCamera(dt);
 
     this.hudTimer += dt;
@@ -2305,6 +2477,7 @@ export class MonsterTruckGameEngine {
 
     this.audio.dispose();
     this.truck.dispose();
+    this.npcTraffic.dispose();
     this.worldProps.dispose();
     this.terrainRig.dispose();
     this.textures.dispose();

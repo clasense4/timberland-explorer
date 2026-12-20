@@ -5,6 +5,15 @@ export class ProceduralAudio {
   private engineOsc2: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
+  private ambientSource: AudioBufferSourceNode | null = null;
+  private woodGain: GainNode | null = null;
+  private desertGain: GainNode | null = null;
+  private cityGain: GainNode | null = null;
+  private iceGain: GainNode | null = null;
+  private desertFilter: BiquadFilterNode | null = null;
+  private iceFilter: BiquadFilterNode | null = null;
+  private birdCooldown = 2.4;
+  private chimeCooldown = 3.6;
   private muted = false;
   private initialized = false;
 
@@ -57,6 +66,74 @@ export class ProceduralAudio {
       this.engineOsc2 = osc2;
       this.engineFilter = filter;
       this.engineGain = engineGain;
+
+      // Live biome ambient bed (looping soft noise routed through 4 biome-tuned filters)
+      const ambLen = ctx.sampleRate * 3;
+      const ambBuf = ctx.createBuffer(1, ambLen, ctx.sampleRate);
+      const ambData = ambBuf.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < ambLen; i++) {
+        const white = Math.random() * 2 - 1;
+        // Soft pink-ish noise so wind & breeze feel warm and pleasant
+        lastOut = (lastOut + 0.04 * white) / 1.04;
+        ambData[i] = lastOut * 2.8;
+      }
+      const ambSrc = ctx.createBufferSource();
+      ambSrc.buffer = ambBuf;
+      ambSrc.loop = true;
+
+      // Wood: gentle pine breeze
+      const woodFilter = ctx.createBiquadFilter();
+      woodFilter.type = 'lowpass';
+      woodFilter.frequency.value = 420;
+      const woodGain = ctx.createGain();
+      woodGain.gain.value = 0.0;
+      ambSrc.connect(woodFilter);
+      woodFilter.connect(woodGain);
+      woodGain.connect(master);
+
+      // Desert: dry canyon wind
+      const desertFilter = ctx.createBiquadFilter();
+      desertFilter.type = 'bandpass';
+      desertFilter.frequency.value = 680;
+      desertFilter.Q.value = 1.6;
+      const desertGain = ctx.createGain();
+      desertGain.gain.value = 0.0;
+      ambSrc.connect(desertFilter);
+      desertFilter.connect(desertGain);
+      desertGain.connect(master);
+
+      // City: soft distant urban hum
+      const cityFilter = ctx.createBiquadFilter();
+      cityFilter.type = 'lowpass';
+      cityFilter.frequency.value = 210;
+      cityFilter.Q.value = 0.8;
+      const cityGain = ctx.createGain();
+      cityGain.gain.value = 0.0;
+      ambSrc.connect(cityFilter);
+      cityFilter.connect(cityGain);
+      cityGain.connect(master);
+
+      // Ice: crisp high whistling frost wind
+      const iceFilter = ctx.createBiquadFilter();
+      iceFilter.type = 'bandpass';
+      iceFilter.frequency.value = 1240;
+      iceFilter.Q.value = 3.2;
+      const iceGain = ctx.createGain();
+      iceGain.gain.value = 0.0;
+      ambSrc.connect(iceFilter);
+      iceFilter.connect(iceGain);
+      iceGain.connect(master);
+
+      ambSrc.start();
+      this.ambientSource = ambSrc;
+      this.woodGain = woodGain;
+      this.desertGain = desertGain;
+      this.cityGain = cityGain;
+      this.iceGain = iceGain;
+      this.desertFilter = desertFilter;
+      this.iceFilter = iceFilter;
+
       this.initialized = true;
     } catch {
       // Ignore audio errors if blocked by browser policy
@@ -126,6 +203,36 @@ export class ProceduralAudio {
       gain.connect(this.masterGain);
       osc.start(now);
       osc.stop(now + 0.38);
+    });
+  }
+
+  public playFriendBeep(isFriend = true): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const pattern = isFriend
+      ? [
+          { t: 0, f: 587.33, dur: 0.09 },
+          { t: 0.13, f: 783.99, dur: 0.12 },
+        ]
+      : [{ t: 0, f: 415.3, dur: 0.13 }];
+    pattern.forEach(({ t, f, dur }) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+      osc.type = isFriend ? 'triangle' : 'sawtooth';
+      osc.frequency.setValueAtTime(f, now + t);
+      filter.type = 'lowpass';
+      filter.frequency.value = isFriend ? 1900 : 1050;
+      gain.gain.setValueAtTime(0.001, now + t);
+      gain.gain.linearRampToValueAtTime(isFriend ? 0.16 : 0.11, now + t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + t + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now + t);
+      osc.stop(now + t + dur + 0.02);
     });
   }
 
@@ -396,10 +503,119 @@ export class ProceduralAudio {
     osc.stop(now + 0.24);
   }
 
+  public updateBiomeAmbience(
+    dt: number,
+    elapsed: number,
+    weights: { wood: number; desert: number; city: number; ice: number },
+    isStarlight: boolean
+  ): void {
+    if (!this.ctx || !this.masterGain || !this.woodGain || !this.desertGain || !this.cityGain || !this.iceGain) {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const nightDim = isStarlight ? 0.72 : 1.0;
+
+    this.woodGain.gain.setTargetAtTime(weights.wood * 0.22 * nightDim, now, 0.35);
+    this.desertGain.gain.setTargetAtTime(weights.desert * 0.2 * nightDim, now, 0.35);
+    this.cityGain.gain.setTargetAtTime(weights.city * 0.26, now, 0.35);
+    this.iceGain.gain.setTargetAtTime(weights.ice * 0.16, now, 0.35);
+
+    if (this.desertFilter) {
+      this.desertFilter.frequency.setTargetAtTime(620 + Math.sin(elapsed * 0.35) * 160, now, 0.2);
+    }
+    if (this.iceFilter) {
+      this.iceFilter.frequency.setTargetAtTime(1120 + Math.sin(elapsed * 0.55) * 260, now, 0.2);
+    }
+
+    if (this.muted) return;
+
+    // Occasional cheerful woodland bird chirps in Wood biome
+    if (weights.wood > 0.35 && !isStarlight) {
+      this.birdCooldown -= dt;
+      if (this.birdCooldown <= 0) {
+        this.birdCooldown = 2.8 + Math.random() * 4.2;
+        this.playBirdChirp(weights.wood * 0.08);
+      }
+    }
+
+    // Occasional sparkling frost chime in Ice biome
+    if (weights.ice > 0.35) {
+      this.chimeCooldown -= dt;
+      if (this.chimeCooldown <= 0) {
+        this.chimeCooldown = 3.6 + Math.random() * 4.4;
+        this.playFrostSparkle(weights.ice * 0.075);
+      }
+    }
+  }
+
+  private playBirdChirp(volume: number): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const base = 1850 + Math.random() * 750;
+    [0, 0.11].forEach((offset, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base + idx * 240, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.24 + idx * 140, now + offset + 0.075);
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.linearRampToValueAtTime(volume, now + offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.095);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.11);
+    });
+  }
+
+  private playFrostSparkle(volume: number): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = [1046.5, 1318.5, 1568.0, 2093.0];
+    const freq = notes[Math.floor(Math.random() * notes.length)];
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.58);
+  }
+
+  public playCameraShutter(): void {
+    this.unlock();
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 0.06);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1800;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.058);
+    src.connect(hp);
+    hp.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+  }
+
   public dispose(): void {
     try {
       this.engineOsc1?.stop();
       this.engineOsc2?.stop();
+      this.ambientSource?.stop();
       void this.ctx?.close();
     } catch {
       // Ignore cleanup errors

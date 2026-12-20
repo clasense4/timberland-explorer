@@ -11,7 +11,7 @@ import {
   groundHeightAt,
   trailFactorAt,
 } from '../game/terrain';
-import type { MapId } from '../game/types';
+import type { MapId, NpcMarker } from '../game/types';
 
 interface MiniMapRadarProps {
   mapId: MapId;
@@ -19,6 +19,7 @@ interface MiniMapRadarProps {
   truckZ: number;
   truckYaw: number;
   uncollectedStars: { x: number; z: number }[];
+  npcMarkers?: NpcMarker[];
   helperMode: boolean;
   onOpenBigMap: () => void;
 }
@@ -61,6 +62,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
   truckZ,
   truckYaw,
   uncollectedStars,
+  npcMarkers = [],
   helperMode,
   onOpenBigMap,
 }) => {
@@ -298,6 +300,42 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
       ctx.restore();
     }
 
+    // Draw nearby AI traffic & roaming friends
+    for (let i = 0; i < npcMarkers.length; i++) {
+      const m = npcMarkers[i];
+      const dx = m.x - truckX;
+      const dz = m.z - truckZ;
+      const localRight = dx * rx + dz * rz;
+      const localAhead = dx * fx + dz * fz;
+      const px = localRight * screenPxPerMeter;
+      const py = -localAhead * screenPxPerMeter;
+      if (Math.hypot(px, py) > radius - 4) continue;
+      ctx.save();
+      ctx.translate(cx + px, cy + py);
+      if (m.role === 'friend') {
+        if (m.following) {
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.9)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 5.4, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#22d3ee';
+        ctx.strokeStyle = '#083344';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     ctx.restore();
 
     ctx.strokeStyle = helperMode ? 'rgba(250, 204, 21, 0.72)' : 'rgba(255, 255, 255, 0.28)';
@@ -328,7 +366,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-  }, [mapId, truckX, truckZ, truckYaw, uncollectedStars, helperMode]);
+  }, [mapId, truckX, truckZ, truckYaw, uncollectedStars, npcMarkers, helperMode]);
 
   return (
     <button

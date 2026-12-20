@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  Aperture,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
@@ -17,6 +18,7 @@ import {
   Volume2,
   VolumeX,
   Waves,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -27,6 +29,7 @@ import {
   type HudSnapshot,
   type InputState,
   type MapId,
+  type PhotoFilter,
   type TimeOfDay,
   type TruckColorId,
   type VehicleType,
@@ -43,6 +46,7 @@ interface HudOverlayProps {
   cameraMode: CameraMode;
   muted: boolean;
   bigMapOpen: boolean;
+  photoFilter: PhotoFilter;
   onSelectMap: (mapId: MapId) => void;
   onSelectVehicle: (vehicleType: VehicleType) => void;
   onSelectColor: (color: TruckColorId) => void;
@@ -51,6 +55,9 @@ interface HudOverlayProps {
   onRecenterCamera: () => void;
   onToggleMute: () => void;
   onToggleHelper: () => void;
+  onTogglePhotoMode: () => void;
+  onSelectPhotoFilter: (filter: PhotoFilter) => void;
+  onCapturePhoto: () => void;
   onSetBigMapOpen: (open: boolean) => void;
   onHonk: () => void;
   onJump: () => void;
@@ -171,6 +178,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   cameraMode,
   muted,
   bigMapOpen,
+  photoFilter,
   onSelectMap,
   onSelectVehicle,
   onSelectColor,
@@ -179,6 +187,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onRecenterCamera,
   onToggleMute,
   onToggleHelper,
+  onTogglePhotoMode,
+  onSelectPhotoFilter,
+  onCapturePhoto,
   onSetBigMapOpen,
   onHonk,
   onJump,
@@ -192,6 +203,20 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
   const [dockOpen, setDockOpen] = useState(!isMobileDefault);
   const [touchPadOpen, setTouchPadOpen] = useState(isMobileDefault);
+  const [flashActive, setFlashActive] = useState(false);
+
+  const photoFilterOptions: { id: PhotoFilter; label: string }[] = [
+    { id: 'none', label: 'Normal' },
+    { id: 'warm', label: 'Warm' },
+    { id: 'cool', label: 'Cool' },
+    { id: 'noir', label: 'Noir' },
+  ];
+
+  const handleSnap = () => {
+    setFlashActive(true);
+    onCapturePhoto();
+    window.setTimeout(() => setFlashActive(false), 180);
+  };
 
   const pedalHeldRef = useRef(false);
   const turboHeldRef = useRef(false);
@@ -257,6 +282,70 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       }
     },
   });
+
+  if (hud.photoMode) {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-end p-3 sm:p-5">
+        {flashActive && (
+          <div className="pointer-events-none fixed inset-0 bg-white/80 transition-opacity duration-150" />
+        )}
+        <div className="flex justify-center">
+          <div
+            className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-white/20 px-3 py-2 shadow-2xl sm:gap-2"
+            style={{ backgroundColor: 'rgba(15, 24, 19, 0.88)' }}
+          >
+            <span className="hidden items-center gap-1.5 pr-1 text-xs font-bold text-amber-300 sm:flex">
+              <Aperture className="h-4 w-4" />
+              <span>Photo Mode</span>
+            </span>
+            <div className="hidden h-5 w-px bg-white/15 sm:block" />
+            <div className="flex items-center gap-1">
+              {photoFilterOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onSelectPhotoFilter(opt.id)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    photoFilter === opt.id
+                      ? 'bg-amber-400 text-stone-950'
+                      : 'bg-white/10 text-stone-100 hover:bg-white/20'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="h-5 w-px bg-white/15" />
+            <button
+              type="button"
+              onClick={handleSnap}
+              className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-bold text-stone-950 shadow transition-colors hover:bg-emerald-400"
+              aria-label="Save photo snapshot"
+            >
+              <Camera className="h-4 w-4" />
+              <span>Snap</span>
+            </button>
+            <button
+              type="button"
+              onClick={onRecenterCamera}
+              className="rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-stone-100 hover:bg-white/20"
+            >
+              Center
+            </button>
+            <button
+              type="button"
+              onClick={onTogglePhotoMode}
+              className="flex items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-stone-100 hover:bg-white/20"
+              aria-label="Exit Photo Mode"
+            >
+              <X className="h-4 w-4" />
+              <span className="hidden sm:inline">Exit</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2 sm:p-4 lg:p-5">
@@ -329,6 +418,18 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
             <button
               type="button"
+              onClick={onTogglePhotoMode}
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/15 px-2.5 py-1.5 text-xs font-semibold text-stone-100 transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber-400 whitespace-nowrap shrink-0 sm:min-h-[42px] sm:px-3"
+              style={{ backgroundColor: 'rgba(15, 24, 19, 0.84)' }}
+              title="Freeze-frame Photo Mode (P)"
+              aria-label="Enter Photo Mode"
+            >
+              <Aperture className="h-4 w-4 shrink-0 text-cyan-300" />
+              <span className="hidden md:inline">Photo</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onRecenterCamera}
               className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-xl border border-white/15 px-2.5 py-1.5 text-xs font-semibold text-stone-100 transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber-400 whitespace-nowrap shrink-0 sm:min-h-[42px] sm:px-3"
               style={{ backgroundColor: 'rgba(15, 24, 19, 0.84)' }}
@@ -376,6 +477,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             truckZ={hud.truckZ}
             truckYaw={hud.truckYaw}
             uncollectedStars={hud.uncollectedStars}
+            npcMarkers={hud.npcMarkers}
             helperMode={hud.helperMode}
             onOpenBigMap={() => onSetBigMapOpen(true)}
           />
@@ -698,7 +800,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
               {/* Quiet Single-Line Legend */}
               <div className="mt-2 hidden border-t border-white/10 pt-1.5 text-center text-xs text-stone-300 sm:block">
-                Drive: WASD / Arrows · Look: Drag mouse &amp; scroll · Jump: Shift / J · Turbo: Space · Honk: H · Map: M · Helper: G · Reset: R
+                Drive: WASD / Arrows · Look: Drag &amp; scroll · Jump: Shift / J · Turbo: Space · Honk: H · Photo: P · Map: M · Helper: G · Reset: R
               </div>
             </div>
           )}
@@ -713,6 +815,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         truckZ={hud.truckZ}
         truckYaw={hud.truckYaw}
         uncollectedStars={hud.uncollectedStars}
+        npcMarkers={hud.npcMarkers}
         totalStars={hud.totalStars}
         helperMode={hud.helperMode}
         onToggleHelper={onToggleHelper}
