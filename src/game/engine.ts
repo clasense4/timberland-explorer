@@ -455,34 +455,35 @@ export class MonsterTruckGameEngine {
     this.onHudUpdate = onHudUpdate;
     this.audio = new ProceduralAudio();
 
-    // 1. Safe WebGLRenderer setup (avoid throwaway probe contexts & rigid high-performance hints)
+    // 1. Acquire WebGL2 context directly before creating WebGLRenderer so disabled WebGL
+    //    environments fail cleanly without emitting THREE.WebGLRenderer console errors.
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    let renderer: THREE.WebGLRenderer | null = null;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: true,
+    const acquireWebGL2 = (antialias: boolean) => {
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl2', {
+        alpha: true,
+        depth: true,
+        stencil: false,
+        antialias,
+        premultipliedAlpha: true,
+        preserveDrawingBuffer: false,
         powerPreference: 'default',
         failIfMajorPerformanceCaveat: false,
       });
-    } catch {
-      const fallbackCanvas = document.createElement('canvas');
-      const fallbackGl =
-        fallbackCanvas.getContext('webgl2', { antialias: false, failIfMajorPerformanceCaveat: false }) ||
-        fallbackCanvas.getContext('webgl', { antialias: false, failIfMajorPerformanceCaveat: false }) ||
-        fallbackCanvas.getContext('experimental-webgl', { antialias: false, failIfMajorPerformanceCaveat: false });
-      if (!fallbackGl) {
-        throw new Error('WEBGL_UNAVAILABLE');
-      }
-      renderer = new THREE.WebGLRenderer({
-        canvas: fallbackCanvas,
-        context: fallbackGl as WebGLRenderingContext,
-        antialias: false,
-        powerPreference: 'default',
-        failIfMajorPerformanceCaveat: false,
-      });
+      return gl ? { canvas, gl, antialias } : null;
+    };
+    const acquired = acquireWebGL2(true) ?? acquireWebGL2(false);
+    if (!acquired) {
+      throw new Error('WEBGL_UNAVAILABLE');
     }
-    this.renderer = renderer;
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: acquired.canvas,
+      context: acquired.gl,
+      antialias: acquired.antialias,
+      powerPreference: 'default',
+      failIfMajorPerformanceCaveat: false,
+    });
 
     // 2. Detect software WebGL directly from the active context (no extra context created/lost)
     this.isSoftwareGl = (() => {
