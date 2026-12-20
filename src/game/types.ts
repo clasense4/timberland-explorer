@@ -15,7 +15,7 @@ export const TRUCK_COLORS: TruckColorOption[] = [
   { id: 'sunburst', label: 'Sunburst Gold', hex: '#eab308', accentHex: '#f97316' },
 ];
 
-export type MapId = 'timberland' | 'canyon' | 'city' | 'grand';
+export type MapId = 'timberland' | 'canyon' | 'city' | 'ice' | 'grand';
 
 export interface MapOption {
   id: MapId;
@@ -44,24 +44,83 @@ export const MAP_OPTIONS: MapOption[] = [
     shortLabel: 'City',
   },
   {
+    id: 'ice',
+    label: 'Frostbite Glacier',
+    title: 'Frostbite Glacier',
+    shortLabel: 'Ice',
+  },
+  {
     id: 'grand',
     label: 'Grand Frontier (4 Biomes)',
     title: 'Grand Frontier',
-    shortLabel: 'All 4',
+    shortLabel: 'All',
   },
 ];
 
-export type VehicleType = 'truck' | 'buggy';
+export type MusicTrackId = 'off' | 'meadow' | 'desert' | 'synth';
+
+export interface MusicTrackOption {
+  id: MusicTrackId;
+  label: string;
+  shortLabel: string;
+}
+
+export const MUSIC_TRACKS: MusicTrackOption[] = [
+  { id: 'meadow', label: 'Sunny Cruise', shortLabel: 'Sunny' },
+  { id: 'desert', label: 'Sunset Groove', shortLabel: 'Groove' },
+  { id: 'synth', label: 'Aurora Synth', shortLabel: 'Synth' },
+  { id: 'off', label: 'Music Off', shortLabel: 'Off' },
+];
+
+export type VehicleType = 'truck' | 'buggy' | 'crawler' | 'rally';
 
 export interface VehicleOption {
   id: VehicleType;
   label: string;
   shortLabel: string;
+  role: string;
+  speedRating: number;
+  climbRating: number;
+  jumpRating: number;
 }
 
 export const VEHICLE_OPTIONS: VehicleOption[] = [
-  { id: 'truck', label: 'Monster Truck', shortLabel: 'Truck' },
-  { id: 'buggy', label: 'Dune Buggy', shortLabel: 'Buggy' },
+  {
+    id: 'truck',
+    label: 'Monster Truck',
+    shortLabel: 'Truck',
+    role: 'Heavy all-rounder',
+    speedRating: 66,
+    climbRating: 80,
+    jumpRating: 78,
+  },
+  {
+    id: 'buggy',
+    label: 'Dune Buggy',
+    shortLabel: 'Buggy',
+    role: 'Agile sand rail',
+    speedRating: 86,
+    climbRating: 64,
+    jumpRating: 95,
+  },
+  {
+    id: 'crawler',
+    label: 'Rock Crawler',
+    shortLabel: 'Crawler',
+    role: 'High-torque climber',
+    speedRating: 58,
+    climbRating: 98,
+    jumpRating: 68,
+  },
+  {
+    id: 'rally',
+    label: 'Rally GT',
+    shortLabel: 'Rally',
+    role: 'Turbo road rocket',
+    speedRating: 98,
+    climbRating: 55,
+    jumpRating: 84,
+  },
 ];
 
 export type TimeOfDay = 'morning' | 'sunset' | 'starlight';

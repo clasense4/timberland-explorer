@@ -103,6 +103,9 @@ function isNearFeature(x: number, z: number, mapId: MapId): boolean {
     if (Math.hypot(x - 560, z + 400) < 38) return true; // Sunstone Arch (Desert NE)
     if (Math.hypot(x + 560, z - 360) < 40) return true; // Skyline Spire (City SW)
     if (Math.hypot(x - 560, z - 380) < 42) return true; // Aurora Citadel (Ice SE)
+  } else if (mapId === 'ice') {
+    if (Math.hypot(x - 185, z - 265) < 42) return true; // Aurora Citadel
+    if (Math.hypot(x + 185, z + 165) < 30) return true; // Frost Lodge
   } else if (mapId === 'city') {
     if (Math.hypot(x, z + 180) < 34) return true; // Skyline Spire landmark
   } else if (mapId === 'canyon') {
@@ -127,6 +130,7 @@ export function createWorldProps(
 ): WorldPropsRig {
   const isCanyon = mapId === 'canyon';
   const isCity = mapId === 'city';
+  const isIce = mapId === 'ice';
   const isGrand = mapId === 'grand';
   const group = new THREE.Group();
   const obstacles: ObstacleCircle[] = [];
@@ -219,9 +223,7 @@ export function createWorldProps(
       wPineT1.setColorAt(placedWPines, colorTmp);
       wPineT2.setColorAt(placedWPines, colorTmp);
       wPineT3.setColorAt(placedWPines, colorTmp);
-      if (placedWPines < 260) {
-        obstacles.push({ x: px, z: pz, radius: 0.75 * sc, topY: py + 11 * sc });
-      }
+      obstacles.push({ x: px, z: pz, radius: 0.85 * sc, topY: py + 11 * sc });
       placedWPines++;
     }
     [wPineTrunks, wPineT1, wPineT2, wPineT3].forEach((m) => {
@@ -259,6 +261,7 @@ export function createWorldProps(
       birchCrowns.setMatrixAt(placedBirch, dummy.matrix);
       colorTmp.setHex(birchShades[placedBirch % birchShades.length]);
       birchCrowns.setColorAt(placedBirch, colorTmp);
+      obstacles.push({ x: px, z: pz, radius: 0.65 * sc, topY: py + 7.2 * sc });
       placedBirch++;
     }
     [birchTrunks, birchCrowns].forEach((m) => {
@@ -353,9 +356,7 @@ export function createWorldProps(
       gCactiA2.setMatrixAt(placedCacti, dummy.matrix);
       gCactiA2.setColorAt(placedCacti, colorTmp);
 
-      if (placedCacti < 140) {
-        obstacles.push({ x: px, z: pz, radius: 0.75 * sc, topY: py + 5.6 * sc });
-      }
+      obstacles.push({ x: px, z: pz, radius: 0.8 * sc, topY: py + 5.6 * sc });
       placedCacti++;
     }
     [gCactiT, gCactiA1, gCactiA2].forEach((m) => {
@@ -398,6 +399,7 @@ export function createWorldProps(
       dummy.updateMatrix();
       palmTrunks.setMatrixAt(placedPalms, dummy.matrix);
       palmCrowns.setMatrixAt(placedPalms, dummy.matrix);
+      obstacles.push({ x: px, z: pz, radius: 0.72 * sc, topY: py + 7.5 * sc });
       placedPalms++;
     }
     [palmTrunks, palmCrowns].forEach((m) => {
@@ -669,9 +671,7 @@ export function createWorldProps(
       iceSpires.setMatrixAt(placedIceSpires, dummy.matrix);
       colorTmp.setHex(iceShades[placedIceSpires % iceShades.length]);
       iceSpires.setColorAt(placedIceSpires, colorTmp);
-      if (placedIceSpires < 130) {
-        obstacles.push({ x: px, z: pz, radius: 1.9 * scW, topY: py + 10 * scH });
-      }
+      obstacles.push({ x: px, z: pz, radius: 2.05 * scW, topY: py + 10.5 * scH });
       placedIceSpires++;
     }
     iceSpires.count = placedIceSpires;
@@ -710,6 +710,7 @@ export function createWorldProps(
       fT2.setColorAt(placedFP, colorTmp);
       colorTmp.setHex(0xeef8ff);
       fT3.setColorAt(placedFP, colorTmp);
+      obstacles.push({ x: px, z: pz, radius: 0.88 * sc, topY: py + 11 * sc });
       placedFP++;
     }
     [fTrunk, fT1, fT2, fT3].forEach((m) => {
@@ -745,9 +746,7 @@ export function createWorldProps(
       else if (px >= 0 && pz >= 0) colorTmp.setHex(0x9ac3d9);
       else colorTmp.setHex(0x7c8582);
       gBoulders.setColorAt(placedBldrs, colorTmp);
-      if (sc > 1.35 && placedBldrs < 180) {
-        obstacles.push({ x: px, z: pz, radius: 1.5 * sc, topY: py + 1.8 * sc });
-      }
+      obstacles.push({ x: px, z: pz, radius: 1.55 * sc, topY: py + 1.85 * sc });
       placedBldrs++;
     }
     gBoulders.count = placedBldrs;
@@ -798,8 +797,233 @@ export function createWorldProps(
     auroraRing.rotation.x = Math.PI / 2;
     auroraRing.position.y = 26;
     citGroup.add(auroraRing);
-    obstacles.push({ x: citX, z: citZ, radius: 14.5, topY: citY + 55 });
+    obstacles.push({ x: citX, z: citZ, radius: 15.2, topY: citY + 55 });
     group.add(citGroup);
+  } else if (isIce) {
+    // =========================================================================
+    // Standalone Frostbite Glacier Map (every prop has solid collision!)
+    // =========================================================================
+    const iceBlocked = (px: number, pz: number, pad = 0): boolean => {
+      if (Math.hypot(px, pz) > WORLD_RADIUS - 38) return true;
+      if (isNearFeature(px, pz, 'ice')) return true;
+      if (creekSignedDistance(px, pz, 'ice') < 20 + pad) return true;
+      if (groundHeightAt(px, pz, 'ice') < WATER_LEVEL + 0.45) return true;
+      return false;
+    };
+
+    // 1. Crystal Ice Spires (280 spires, all collidable)
+    const SPIRE_COUNT = 280;
+    const iceSpireGeo = trackGeo(new THREE.ConeGeometry(2.2, 12.0, 6));
+    iceSpireGeo.translate(0, 5.4, 0);
+    const iceSpireMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.14,
+        metalness: 0.2,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.1,
+      })
+    );
+    const iceSpires = new THREE.InstancedMesh(iceSpireGeo, iceSpireMat, SPIRE_COUNT);
+    iceSpires.castShadow = true;
+    iceSpires.receiveShadow = true;
+    const iceShades = [0xc2f0ff, 0x8cd6f8, 0xe2f7ff, 0x67bde8];
+    let placedSpires = 0;
+    for (let attempt = 0; attempt < 2600 && placedSpires < SPIRE_COUNT; attempt++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = 42 + Math.sqrt(rand()) * (WORLD_RADIUS - 85);
+      const px = Math.cos(ang) * dist;
+      const pz = Math.sin(ang) * dist;
+      if (iceBlocked(px, pz, 1.5)) continue;
+      if (obstacles.some((o) => Math.hypot(px - o.x, pz - o.z) < o.radius + 7.5)) continue;
+      const py = groundHeightAt(px, pz, 'ice');
+      const scW = 0.72 + rand() * 1.45;
+      const scH = 0.65 + rand() * 1.9;
+      dummy.position.set(px, py - 0.5, pz);
+      dummy.rotation.set((rand() - 0.5) * 0.22, rand() * Math.PI * 2, (rand() - 0.5) * 0.22);
+      dummy.scale.set(scW, scH, scW);
+      dummy.updateMatrix();
+      iceSpires.setMatrixAt(placedSpires, dummy.matrix);
+      colorTmp.setHex(iceShades[placedSpires % iceShades.length]);
+      iceSpires.setColorAt(placedSpires, colorTmp);
+      obstacles.push({ x: px, z: pz, radius: 2.05 * scW, topY: py + 10.8 * scH });
+      placedSpires++;
+    }
+    iceSpires.count = placedSpires;
+    iceSpires.instanceMatrix.needsUpdate = true;
+    if (iceSpires.instanceColor) iceSpires.instanceColor.needsUpdate = true;
+    iceSpires.computeBoundingSphere();
+    group.add(iceSpires);
+
+    // 2. Snow-Frosted Pines (320 trees, all collidable)
+    const FROST_PINES = 320;
+    const pTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.44, 3.6, 6));
+    pTrunkGeo.translate(0, 1.8, 0);
+    const pTier1Geo = trackGeo(new THREE.ConeGeometry(2.6, 4.4, 7));
+    pTier1Geo.translate(0, 4.4, 0);
+    const pTier2Geo = trackGeo(new THREE.ConeGeometry(2.05, 3.8, 7));
+    pTier2Geo.translate(0, 6.7, 0);
+    const pTier3Geo = trackGeo(new THREE.ConeGeometry(1.4, 3.1, 7));
+    pTier3Geo.translate(0, 8.8, 0);
+
+    const pineTrunkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4c3526, roughness: 0.92 }));
+    const frostLeafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 }));
+    const fTrunk = new THREE.InstancedMesh(pTrunkGeo, pineTrunkMat, FROST_PINES);
+    const fT1 = new THREE.InstancedMesh(pTier1Geo, frostLeafMat, FROST_PINES);
+    const fT2 = new THREE.InstancedMesh(pTier2Geo, frostLeafMat, FROST_PINES);
+    const fT3 = new THREE.InstancedMesh(pTier3Geo, frostLeafMat, FROST_PINES);
+    fT1.castShadow = true;
+    let placedFP = 0;
+    for (let attempt = 0; attempt < 2800 && placedFP < FROST_PINES; attempt++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = 36 + Math.sqrt(rand()) * (WORLD_RADIUS - 78);
+      const px = Math.cos(ang) * dist;
+      const pz = Math.sin(ang) * dist;
+      if (iceBlocked(px, pz, 1)) continue;
+      if (obstacles.some((o) => Math.hypot(px - o.x, pz - o.z) < o.radius + 6.2)) continue;
+      const py = groundHeightAt(px, pz, 'ice');
+      const sc = 0.78 + rand() * 0.7;
+      dummy.position.set(px, py - 0.15, pz);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      fTrunk.setMatrixAt(placedFP, dummy.matrix);
+      fT1.setMatrixAt(placedFP, dummy.matrix);
+      fT2.setMatrixAt(placedFP, dummy.matrix);
+      fT3.setMatrixAt(placedFP, dummy.matrix);
+      colorTmp.setHex(0x416d78);
+      fT1.setColorAt(placedFP, colorTmp);
+      colorTmp.setHex(0x9bc7d6);
+      fT2.setColorAt(placedFP, colorTmp);
+      colorTmp.setHex(0xeef8ff);
+      fT3.setColorAt(placedFP, colorTmp);
+      obstacles.push({ x: px, z: pz, radius: 0.9 * sc, topY: py + 11 * sc });
+      placedFP++;
+    }
+    [fTrunk, fT1, fT2, fT3].forEach((m) => {
+      m.count = placedFP;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+      group.add(m);
+    });
+
+    // 3. Glacial Blue Boulders (200 boulders, all collidable)
+    const BOULDER_COUNT = 200;
+    const bGeo = trackGeo(new THREE.DodecahedronGeometry(1.75, 0));
+    const bMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }));
+    const bMesh = new THREE.InstancedMesh(bGeo, bMat, BOULDER_COUNT);
+    bMesh.castShadow = true;
+    bMesh.receiveShadow = true;
+    let placedB = 0;
+    for (let attempt = 0; attempt < 1800 && placedB < BOULDER_COUNT; attempt++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = 34 + Math.sqrt(rand()) * (WORLD_RADIUS - 72);
+      const px = Math.cos(ang) * dist;
+      const pz = Math.sin(ang) * dist;
+      if (iceBlocked(px, pz, 0.5)) continue;
+      if (obstacles.some((o) => Math.hypot(px - o.x, pz - o.z) < o.radius + 4.5)) continue;
+      const py = groundHeightAt(px, pz, 'ice');
+      const sc = 0.78 + rand() * 1.35;
+      dummy.position.set(px, py + 0.08 * sc, pz);
+      dummy.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+      dummy.scale.set(sc * (0.9 + rand() * 0.35), sc * 0.74, sc * (0.9 + rand() * 0.35));
+      dummy.updateMatrix();
+      bMesh.setMatrixAt(placedB, dummy.matrix);
+      colorTmp.setHex(placedB % 2 === 0 ? 0x9ac3d9 : 0xc7e4f2);
+      bMesh.setColorAt(placedB, colorTmp);
+      obstacles.push({ x: px, z: pz, radius: 1.55 * sc, topY: py + 1.85 * sc });
+      placedB++;
+    }
+    bMesh.count = placedB;
+    bMesh.instanceMatrix.needsUpdate = true;
+    if (bMesh.instanceColor) bMesh.instanceColor.needsUpdate = true;
+    bMesh.computeBoundingSphere();
+    group.add(bMesh);
+
+    // 4. Aurora Citadel Landmark at (185, 265)
+    const citX = 185;
+    const citZ = 265;
+    const citY = groundHeightAt(citX, citZ, 'ice');
+    const citGroup = new THREE.Group();
+    citGroup.position.set(citX, citY - 0.5, citZ);
+    const citIceMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xdff6ff,
+        roughness: 0.14,
+        metalness: 0.25,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.18,
+      })
+    );
+    const baseKeep = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(12, 16, 16, 8)), citIceMat);
+    baseKeep.position.y = 8;
+    baseKeep.castShadow = true;
+    citGroup.add(baseKeep);
+    const mainSpire = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(9.5, 44, 6)), citIceMat);
+    mainSpire.position.y = 35;
+    mainSpire.castShadow = true;
+    citGroup.add(mainSpire);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      const turret = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(3.2, 22, 6)), citIceMat);
+      turret.position.set(Math.cos(ang) * 11, 14, Math.sin(ang) * 11);
+      turret.castShadow = true;
+      citGroup.add(turret);
+    }
+    auroraRingMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 1.35,
+        roughness: 0.15,
+      })
+    );
+    const auroraRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(14.5, 1.15, 10, 32)), auroraRingMat);
+    auroraRing.rotation.x = Math.PI / 2;
+    auroraRing.position.y = 26;
+    citGroup.add(auroraRing);
+    obstacles.push({ x: citX, z: citZ, radius: 15.2, topY: citY + 56 });
+    group.add(citGroup);
+
+    // 5. Frost Lodge / Arctic Research Igloo Outpost at (-185, -165)
+    const lodgeX = -185;
+    const lodgeZ = -165;
+    const lodgeY = groundHeightAt(lodgeX, lodgeZ, 'ice');
+    const lodgeGroup = new THREE.Group();
+    lodgeGroup.position.set(lodgeX, lodgeY - 0.3, lodgeZ);
+    const snowBlockMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xeef6ff, roughness: 0.65 }));
+    const cabinWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.85 }));
+    const warmWindowMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfef3c7,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 1.1,
+      })
+    );
+    const dome = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(7.2, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55)),
+      snowBlockMat
+    );
+    dome.castShadow = true;
+    lodgeGroup.add(dome);
+    const tunnel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.2, 3.6, 5.2)), snowBlockMat);
+    tunnel.position.set(0, 1.8, 6.2);
+    tunnel.castShadow = true;
+    lodgeGroup.add(tunnel);
+    const door = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.4, 2.8, 0.3)), cabinWoodMat);
+    door.position.set(0, 1.4, 8.8);
+    lodgeGroup.add(door);
+    const winL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 1.2, 0.3)), warmWindowMat);
+    winL.position.set(-4.6, 2.6, 4.9);
+    winL.rotation.y = -0.65;
+    lodgeGroup.add(winL);
+    const winR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 1.2, 0.3)), warmWindowMat);
+    winR.position.set(4.6, 2.6, 4.9);
+    winR.rotation.y = 0.65;
+    lodgeGroup.add(winR);
+    obstacles.push({ x: lodgeX, z: lodgeZ, radius: 8.2, topY: lodgeY + 8.0 });
+    group.add(lodgeGroup);
   } else if (isCity) {
     // =========================================================================
     // 1. Skyscrapers & Mid-Rise Buildings placed cleanly inside city blocks

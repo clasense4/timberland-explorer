@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ProceduralAudio } from './audio';
 import { createDuneBuggy } from './buggy';
+import { createRockCrawler } from './crawler';
+import { createRallyCar } from './rally';
 import {
   WATER_LEVEL,
   createTerrainAndWater,
@@ -23,6 +25,7 @@ import type {
   HudSnapshot,
   InputState,
   MapId,
+  MusicTrackId,
   PhotoFilter,
   TimeOfDay,
   TruckColorId,
@@ -110,6 +113,44 @@ const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
     airGravityUp: 13.0,
     airGravityDown: 16.6,
     rampLaunchBoost: 1.24,
+  },
+  crawler: {
+    scale: 0.82,
+    maxSpeed: 21,
+    boostMaxSpeed: 31,
+    accel: 25,
+    boostAccel: 38,
+    reverseMax: -11,
+    turnRate: 2.85,
+    restSag: 0.28,
+    maxComp: 0.58,
+    hoodHeight: 2.42,
+    roofHeight: 2.95,
+    maxClimbStep: 1.48,
+    rollFactor: 2.6,
+    jumpVelocity: 10.8,
+    airGravityUp: 14.8,
+    airGravityDown: 18.4,
+    rampLaunchBoost: 1.12,
+  },
+  rally: {
+    scale: 0.9,
+    maxSpeed: 36,
+    boostMaxSpeed: 54,
+    accel: 38,
+    boostAccel: 62,
+    reverseMax: -18,
+    turnRate: 3.35,
+    restSag: 0.16,
+    maxComp: 0.34,
+    hoodHeight: 1.72,
+    roofHeight: 1.88,
+    maxClimbStep: 0.85,
+    rollFactor: 1.35,
+    jumpVelocity: 10.6,
+    airGravityUp: 13.8,
+    airGravityDown: 17.4,
+    rampLaunchBoost: 1.32,
   },
 };
 
@@ -282,8 +323,48 @@ const GRAND_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
   },
 };
 
+const ICE_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
+  morning: {
+    bg: 0xaad8f7,
+    fog: 0xdff2ff,
+    fogDensity: 0.00115,
+    sunColor: 0xf8fbff,
+    sunIntensity: 2.15,
+    sunPos: [92, 128, 66],
+    hemiSky: 0xc2ebff,
+    hemiGround: 0x89a9c2,
+    hemiIntensity: 1.05,
+    isNight: false,
+  },
+  sunset: {
+    bg: 0xf2a8c2,
+    fog: 0xdcc0d8,
+    fogDensity: 0.00125,
+    sunColor: 0xffd0b5,
+    sunIntensity: 2.1,
+    sunPos: [-125, 42, -72],
+    hemiSky: 0xffd8e4,
+    hemiGround: 0x5d728a,
+    hemiIntensity: 0.9,
+    isNight: false,
+  },
+  starlight: {
+    bg: 0x08182b,
+    fog: 0x0e2a3f,
+    fogDensity: 0.0013,
+    sunColor: 0x99f6e4,
+    sunIntensity: 1.25,
+    sunPos: [64, 110, -76],
+    hemiSky: 0x2dd4bf,
+    hemiGround: 0x1e334a,
+    hemiIntensity: 0.85,
+    isNight: true,
+  },
+};
+
 function getSkyPreset(mapId: MapId, timeOfDay: TimeOfDay): SkyPreset {
   if (mapId === 'grand') return GRAND_SKY_PRESETS[timeOfDay];
+  if (mapId === 'ice') return ICE_SKY_PRESETS[timeOfDay];
   if (mapId === 'canyon') return CANYON_SKY_PRESETS[timeOfDay];
   if (mapId === 'city') return CITY_SKY_PRESETS[timeOfDay];
   return SKY_PRESETS[timeOfDay];
@@ -344,6 +425,7 @@ export class MonsterTruckGameEngine {
   private truck: ReturnType<typeof createMonsterTruck>;
   private worldProps: ReturnType<typeof createWorldProps>;
   private npcTraffic: ReturnType<typeof createNpcTrafficRig>;
+  private companionsEnabled = true;
   public audio: ProceduralAudio;
 
   // Particle pool for tire dust, water splashes & prop smash sparks
@@ -813,10 +895,21 @@ export class MonsterTruckGameEngine {
 
   private buildVehicle(type: VehicleType, color: TruckColorId): ReturnType<typeof createMonsterTruck> {
     const spec = VEHICLE_SPECS[type];
-    const rig =
-      type === 'buggy'
-        ? createDuneBuggy(this.textures, color)
-        : createMonsterTruck(this.textures, color);
+    let rig: ReturnType<typeof createMonsterTruck>;
+    switch (type) {
+      case 'buggy':
+        rig = createDuneBuggy(this.textures, color);
+        break;
+      case 'crawler':
+        rig = createRockCrawler(this.textures, color);
+        break;
+      case 'rally':
+        rig = createRallyCar(this.textures, color);
+        break;
+      default:
+        rig = createMonsterTruck(this.textures, color);
+        break;
+    }
     rig.root.scale.setScalar(spec.scale);
     rig.setLightsNightMode(getSkyPreset(this.mapId, this.timeOfDay).isNight);
     return rig;
@@ -863,6 +956,7 @@ export class MonsterTruckGameEngine {
     this.worldProps = createWorldProps(this.textures, mapId);
     this.scene.add(this.worldProps.group);
     this.npcTraffic = createNpcTrafficRig(this.textures, mapId);
+    this.npcTraffic.setFriendsEnabled(this.companionsEnabled);
     this.scene.add(this.npcTraffic.group);
 
     // Apply matching sky & lighting palette
@@ -919,6 +1013,27 @@ export class MonsterTruckGameEngine {
   public setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
     this.recenterCamera();
+  }
+
+  public setMusicTrack(track: MusicTrackId): void {
+    if (track !== 'off') {
+      this.audio.unlock();
+    }
+    this.audio.setMusicTrack(track);
+  }
+
+  public setMusicVolume(volume: number): void {
+    this.audio.setMusicVolume(volume);
+  }
+
+  public setSfxVolume(volume: number): void {
+    this.audio.setSfxVolume(volume);
+  }
+
+  public setCompanionsEnabled(enabled: boolean): void {
+    this.companionsEnabled = enabled;
+    this.npcTraffic.setFriendsEnabled(enabled);
+    this.emitHud();
   }
 
   public setHelperMode(enabled: boolean): void {
@@ -996,7 +1111,13 @@ export class MonsterTruckGameEngine {
 
   public honk(): void {
     this.audio.playHorn(this.vehicleType);
-    this.chassisBounceVel += this.vehicleType === 'buggy' ? 1.5 : 2.2;
+    const bounceMap: Record<VehicleType, number> = {
+      truck: 2.2,
+      buggy: 1.5,
+      crawler: 1.9,
+      rally: 1.0,
+    };
+    this.chassisBounceVel += bounceMap[this.vehicleType];
     const reacted = this.worldProps.reactAnimalsToTruck(this.pos.x, this.pos.z, true);
     if (reacted) {
       this.audio.playAnimalChirp(reacted);
@@ -1091,6 +1212,10 @@ export class MonsterTruckGameEngine {
       p.r = w.wood * 0.76 + w.desert * 0.88 + w.city * 0.72 + w.ice * 0.88;
       p.g = w.wood * 0.66 + w.desert * 0.68 + w.city * 0.74 + w.ice * 0.95;
       p.b = w.wood * 0.5 + w.desert * 0.44 + w.city * 0.78 + w.ice * 1.0;
+    } else if (this.mapId === 'ice') {
+      p.r = 0.9;
+      p.g = 0.96;
+      p.b = 1.0;
     } else if (this.mapId === 'city') {
       p.r = 0.72;
       p.g = 0.74;
@@ -1252,7 +1377,18 @@ export class MonsterTruckGameEngine {
     const reverseMax = spec.reverseMax;
 
     const targetSteer = (this.input.left ? 1 : 0) - (this.input.right ? 1 : 0);
-    this.steerAngle = THREE.MathUtils.damp(this.steerAngle, targetSteer * 0.46, this.vehicleType === 'buggy' ? 12 : 10, dt);
+    const steerDampMap: Record<VehicleType, number> = {
+      truck: 10,
+      buggy: 12,
+      crawler: 9.5,
+      rally: 14,
+    };
+    this.steerAngle = THREE.MathUtils.damp(
+      this.steerAngle,
+      targetSteer * 0.46,
+      steerDampMap[this.vehicleType],
+      dt
+    );
 
     const subSteps = Math.max(1, Math.ceil(dt / 0.016));
     const subDt = dt / subSteps;
@@ -2163,6 +2299,7 @@ export class MonsterTruckGameEngine {
     const playerRad = 2.1 * vehicleScale;
     for (let i = 0; i < npcs.length; i++) {
       const nv = npcs[i];
+      if (!this.companionsEnabled && nv.role === 'friend') continue;
       if (this.pos.y >= nv.y + nv.topY - 0.25) continue;
       const dx = this.pos.x - nv.x;
       const dz = this.pos.z - nv.z;
@@ -2304,13 +2441,15 @@ export class MonsterTruckGameEngine {
         uncollectedStars.push({ x: st.x, z: st.z });
       }
     }
-    const npcMarkers = this.npcTraffic.vehicles.map((v) => ({
-      x: v.x,
-      z: v.z,
-      yaw: v.yaw,
-      role: v.role,
-      following: v.following,
-    }));
+    const npcMarkers = this.npcTraffic.vehicles
+      .filter((v) => this.companionsEnabled || v.role !== 'friend')
+      .map((v) => ({
+        x: v.x,
+        z: v.z,
+        yaw: v.yaw,
+        role: v.role,
+        following: v.following,
+      }));
     this.onHudUpdate({
       speedKmh: Math.round(Math.abs(this.speed) * 2.8),
       rpm: Math.round(this.rpm),
@@ -2377,11 +2516,13 @@ export class MonsterTruckGameEngine {
     const biomeWeights =
       this.mapId === 'grand'
         ? getGrandBiomeWeights(this.pos.x, this.pos.z)
-        : this.mapId === 'canyon'
-          ? { wood: 0, desert: 1, city: 0, ice: 0 }
-          : this.mapId === 'city'
-            ? { wood: 0, desert: 0, city: 1, ice: 0 }
-            : { wood: 1, desert: 0, city: 0, ice: 0 };
+        : this.mapId === 'ice'
+          ? { wood: 0, desert: 0, city: 0, ice: 1 }
+          : this.mapId === 'canyon'
+            ? { wood: 0, desert: 1, city: 0, ice: 0 }
+            : this.mapId === 'city'
+              ? { wood: 0, desert: 0, city: 1, ice: 0 }
+              : { wood: 1, desert: 0, city: 0, ice: 0 };
     this.audio.updateBiomeAmbience(dt, elapsed, biomeWeights, this.timeOfDay === 'starlight');
 
     if (!this.photoMode) {

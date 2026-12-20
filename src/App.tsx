@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HudOverlay } from './components/HudOverlay';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { MonsterTruckGameEngine } from './game/engine';
 import type {
   CameraMode,
   HudSnapshot,
   InputState,
   MapId,
+  MusicTrackId,
   PhotoFilter,
   TimeOfDay,
   TruckColorId,
@@ -22,6 +24,18 @@ export default function App() {
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('morning');
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [muted, setMuted] = useState(false);
+  const [musicTrack, setMusicTrack] = useState<MusicTrackId>('meadow');
+  const [musicVolume, setMusicVolume] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0.8;
+    const saved = Number(window.localStorage.getItem('timberland:musicVolume'));
+    return Number.isFinite(saved) && saved >= 0 && saved <= 1 ? saved : 0.8;
+  });
+  const [sfxVolume, setSfxVolume] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0.8;
+    const saved = Number(window.localStorage.getItem('timberland:sfxVolume'));
+    return Number.isFinite(saved) && saved >= 0 && saved <= 1 ? saved : 0.8;
+  });
+  const [companionsEnabled, setCompanionsEnabled] = useState(true);
   const [bigMapOpen, setBigMapOpen] = useState(false);
   const [photoFilter, setPhotoFilter] = useState<PhotoFilter>('none');
   const [webglError, setWebglError] = useState(false);
@@ -63,6 +77,11 @@ export default function App() {
       return;
     }
     engineRef.current = engine;
+    engine.setMusicVolume(musicVolume);
+    engine.setSfxVolume(sfxVolume);
+    engine.setCompanionsEnabled(companionsEnabled);
+    engine.audio.setMusicTrack(musicTrack);
+    engine.audio.setMuted(muted);
 
     const handleKey = (down: boolean) => (e: KeyboardEvent) => {
       const code = e.code;
@@ -161,6 +180,41 @@ export default function App() {
     });
   }, []);
 
+  const handleSelectMusic = useCallback((track: MusicTrackId) => {
+    setMusicTrack(track);
+    engineRef.current?.setMusicTrack(track);
+  }, []);
+
+  const handleChangeMusicVolume = useCallback((volume: number) => {
+    const clamped = Math.max(0, Math.min(1, volume));
+    setMusicVolume(clamped);
+    engineRef.current?.setMusicVolume(clamped);
+    try {
+      window.localStorage.setItem('timberland:musicVolume', String(clamped));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleChangeSfxVolume = useCallback((volume: number) => {
+    const clamped = Math.max(0, Math.min(1, volume));
+    setSfxVolume(clamped);
+    engineRef.current?.setSfxVolume(clamped);
+    try {
+      window.localStorage.setItem('timberland:sfxVolume', String(clamped));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleToggleCompanions = useCallback(() => {
+    setCompanionsEnabled((prev) => {
+      const next = !prev;
+      engineRef.current?.setCompanionsEnabled(next);
+      return next;
+    });
+  }, []);
+
   const handleToggleHelper = useCallback(() => {
     engineRef.current?.toggleHelperMode();
   }, []);
@@ -200,7 +254,8 @@ export default function App() {
   }, []);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#0d1712]">
+    <main className="relative h-[100dvh] w-screen overflow-hidden bg-[#0d1712]">
+      <OfflineIndicator />
       {/* Dedicated isolated WebGL canvas container */}
       <div
         ref={canvasMountRef}
@@ -243,6 +298,10 @@ export default function App() {
         timeOfDay={timeOfDay}
         cameraMode={cameraMode}
         muted={muted}
+        musicTrack={musicTrack}
+        musicVolume={musicVolume}
+        sfxVolume={sfxVolume}
+        companionsEnabled={companionsEnabled}
         bigMapOpen={bigMapOpen}
         photoFilter={photoFilter}
         onSelectMap={handleSelectMap}
@@ -252,6 +311,10 @@ export default function App() {
         onSelectCamera={handleSelectCamera}
         onRecenterCamera={handleRecenterCamera}
         onToggleMute={handleToggleMute}
+        onSelectMusic={handleSelectMusic}
+        onChangeMusicVolume={handleChangeMusicVolume}
+        onChangeSfxVolume={handleChangeSfxVolume}
+        onToggleCompanions={handleToggleCompanions}
         onToggleHelper={handleToggleHelper}
         onTogglePhotoMode={handleTogglePhotoMode}
         onSelectPhotoFilter={handleSelectPhotoFilter}

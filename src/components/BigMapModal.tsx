@@ -112,6 +112,7 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
 
     const isCanyon = mapId === 'canyon';
     const isCity = mapId === 'city';
+    const isIce = mapId === 'ice';
     const isGrand = mapId === 'grand';
     for (let py = 0; py < dims.canvasH; py++) {
       const wz = -dims.halfZ + (py / dims.canvasH) * dims.spanZ;
@@ -124,9 +125,9 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
         const creekD = creekSignedDistance(wx, wz, mapId);
         const trail = trailFactorAt(wx, wz, mapId);
 
-        let r = isCity ? 148 : isCanyon ? 222 : 64;
-        let g = isCity ? 158 : isCanyon ? 174 : 128;
-        let b = isCity ? 172 : isCanyon ? 118 : 64;
+        let r = isIce ? 222 : isCity ? 148 : isCanyon ? 222 : 64;
+        let g = isIce ? 240 : isCity ? 158 : isCanyon ? 174 : 128;
+        let b = isIce ? 252 : isCity ? 172 : isCanyon ? 118 : 64;
 
         if (isGrand) {
           const w = getGrandBiomeWeights(wx, wz);
@@ -150,9 +151,19 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
             b = 122;
           }
         } else if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
-          r = isCity ? 43 : isCanyon ? 45 : 52;
-          g = isCity ? 149 : isCanyon ? 204 : 180;
-          b = isCity ? 196 : isCanyon ? 190 : 220;
+          r = isIce ? 46 : isCity ? 43 : isCanyon ? 45 : 52;
+          g = isIce ? 170 : isCity ? 149 : isCanyon ? 204 : 180;
+          b = isIce ? 220 : isCity ? 196 : isCanyon ? 190 : 220;
+        } else if (isIce) {
+          if (trail > 0.28) {
+            r = 94;
+            g = 116;
+            b = 138;
+          } else if (h > 15 || rDist > WORLD_RADIUS) {
+            r = 118;
+            g = 152;
+            b = 180;
+          }
         } else if (isCity) {
           const inPark = Math.hypot(wx + 225, wz + 145) < 76;
           if (inPark) {
@@ -218,8 +229,8 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
       ctx.save();
       ctx.translate(bx, bz);
       ctx.rotate(-br.yaw);
-      ctx.fillStyle = isCity || isGrand ? '#38bdf8' : '#d97706';
-      ctx.strokeStyle = isCity || isGrand ? '#0c4a6e' : '#451a03';
+      ctx.fillStyle = isIce || isCity || isGrand ? '#38bdf8' : '#d97706';
+      ctx.strokeStyle = isIce || isCity || isGrand ? '#0c4a6e' : '#451a03';
       ctx.lineWidth = 1.2;
       const bw = Math.max(5, br.width * pxPerM);
       const bl = Math.max(10, br.length * pxPerM);
@@ -232,8 +243,8 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
     getMapRamps(mapId).forEach((rmp) => {
       const rx = (rmp.x + dims.halfX) * pxPerM;
       const rz = (rmp.z + dims.halfZ) * pxPerM;
-      ctx.fillStyle = isCity || isGrand ? '#facc15' : isCanyon ? '#ef4444' : '#fb923c';
-      ctx.strokeStyle = isCity || isGrand ? '#713f12' : isCanyon ? '#7f1d1d' : '#7c2d12';
+      ctx.fillStyle = isIce ? '#38bdf8' : isCity || isGrand ? '#facc15' : isCanyon ? '#ef4444' : '#fb923c';
+      ctx.strokeStyle = isIce ? '#0c4a6e' : isCity || isGrand ? '#713f12' : isCanyon ? '#7f1d1d' : '#7c2d12';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(rx, rz, 4.2, 0, Math.PI * 2);
@@ -398,10 +409,10 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
       aria-label="Full Mountain Forest Map"
     >
       <div
-        className={`flex max-h-[94vh] w-full flex-col overflow-hidden rounded-2xl border border-white/20 p-3 shadow-2xl sm:p-4 ${
+        className={`flex max-h-[94vh] w-full flex-col overflow-hidden rounded-2xl border border-white/14 p-3 shadow-2xl sm:p-4 ${
           mapId === 'grand' ? 'max-w-[min(96vw,620px)]' : 'max-w-[min(94vw,520px)]'
         }`}
-        style={{ backgroundColor: 'rgba(15, 24, 19, 0.96)' }}
+        style={{ backgroundColor: 'rgba(11, 18, 15, 0.96)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-2 flex items-center justify-between gap-2">
@@ -409,11 +420,13 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
             <h2 className="font-display text-sm font-bold text-white sm:text-base">
               {mapId === 'grand'
                 ? 'Grand Frontier Map'
-                : mapId === 'city'
-                  ? 'Metro Skyline Map'
-                  : mapId === 'canyon'
-                    ? 'Red Rock Canyon Map'
-                    : 'Timberland Valley Map'}
+                : mapId === 'ice'
+                  ? 'Frostbite Glacier Map'
+                  : mapId === 'city'
+                    ? 'Metro Skyline Map'
+                    : mapId === 'canyon'
+                      ? 'Red Rock Canyon Map'
+                      : 'Timberland Valley Map'}
             </h2>
             <p className="text-[11px] text-amber-200 sm:text-xs">
               {uncollectedStars.length === 0
@@ -465,7 +478,13 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
         <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-stone-300">
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full border border-rose-500 bg-white" />
-            {vehicleType === 'buggy' ? 'Your Buggy' : 'Your Truck'}
+            {vehicleType === 'buggy'
+              ? 'Your Buggy'
+              : vehicleType === 'crawler'
+                ? 'Your Crawler'
+                : vehicleType === 'rally'
+                  ? 'Your Rally GT'
+                  : 'Your Truck'}
           </span>
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-400" />
@@ -478,7 +497,9 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
           <span className="flex items-center gap-1.5">
             <span
               className={`inline-block h-2 w-4 rounded-sm ${
-                mapId === 'city' || mapId === 'grand' ? 'bg-sky-400' : 'bg-amber-600'
+                mapId === 'city' || mapId === 'grand' || mapId === 'ice'
+                  ? 'bg-sky-400'
+                  : 'bg-amber-600'
               }`}
             />
             Bridges

@@ -56,6 +56,7 @@ export interface NpcVehicle {
 export interface NpcTrafficRig {
   group: THREE.Group;
   vehicles: NpcVehicle[];
+  setFriendsEnabled: (enabled: boolean) => void;
   reactToHorn: (px: number, pz: number) => 'friend' | 'traffic' | null;
   handlePlayerBump: (
     vehicle: NpcVehicle,
@@ -178,6 +179,32 @@ function getTrafficRoutes(mapId: MapId): { pts: Waypoint[]; speed: number; count
     ];
   }
 
+  if (mapId === 'ice') {
+    const northIceLoop: Waypoint[] = [
+      { x: -245, z: -90 },
+      { x: 0, z: -60 },
+      { x: 245, z: -85 },
+      { x: 325, z: -185 },
+      { x: 120, z: -325 },
+      { x: -120, z: -320 },
+      { x: -315, z: -190 },
+    ];
+    const southIceLoop: Waypoint[] = [
+      { x: -245, z: 220 },
+      { x: -60, z: 225 },
+      { x: 80, z: 235 },
+      { x: 265, z: 215 },
+      { x: 315, z: 315 },
+      { x: 80, z: 395 },
+      { x: -160, z: 385 },
+      { x: -315, z: 300 },
+    ];
+    return [
+      { pts: northIceLoop, speed: 20, count: 5, laneOffset: 2.6 },
+      { pts: southIceLoop, speed: 19, count: 4, laneOffset: 2.6 },
+    ];
+  }
+
   if (mapId === 'canyon') {
     // South & North dry rally loops + bridged central loop (x≈-16/105 kept clear of wash/oasis)
     const southLoop: Waypoint[] = [
@@ -231,6 +258,37 @@ function getTrafficRoutes(mapId: MapId): { pts: Waypoint[]; speed: number; count
 }
 
 function getFriendRoutes(mapId: MapId): { pts: Waypoint[]; speed: number; style: NpcStyle; color: number; accent: number }[] {
+  if (mapId === 'ice') {
+    return [
+      {
+        pts: [
+          { x: -190, z: -60 },
+          { x: 120, z: -60 },
+          { x: 280, z: -190 },
+          { x: 0, z: -310 },
+          { x: -280, z: -190 },
+        ],
+        speed: 22,
+        style: 'buddyTruck',
+        color: 0x06b6d4,
+        accent: 0xfde047,
+      },
+      {
+        pts: [
+          { x: -220, z: 250 },
+          { x: 0, z: 235 },
+          { x: 245, z: 225 },
+          { x: 265, z: 350 },
+          { x: -180, z: 375 },
+        ],
+        speed: 23,
+        style: 'buddyBuggy',
+        color: 0xf97316,
+        accent: 0xffffff,
+      },
+    ];
+  }
+
   if (mapId === 'grand') {
     return [
       {
@@ -792,10 +850,28 @@ export function createNpcTrafficRig(
     });
   });
 
+  let friendsEnabled = true;
+
+  const setFriendsEnabled = (enabled: boolean): void => {
+    friendsEnabled = enabled;
+    for (let i = 0; i < vehicles.length; i++) {
+      const v = vehicles[i];
+      if (v.role === 'friend') {
+        v.root.visible = enabled;
+        if (!enabled) {
+          v.following = false;
+          v.followTimer = 0;
+          if (v.beaconRing) v.beaconRing.visible = false;
+        }
+      }
+    }
+  };
+
   const reactToHorn = (px: number, pz: number): 'friend' | 'traffic' | null => {
     let reply: 'friend' | 'traffic' | null = null;
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
+      if (v.role === 'friend' && !friendsEnabled) continue;
       const dist = Math.hypot(v.x - px, v.z - pz);
       if (v.role === 'friend' && dist < 68) {
         v.following = true;
@@ -855,6 +931,7 @@ export function createNpcTrafficRig(
 
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
+      if (v.role === 'friend' && !friendsEnabled) continue;
       if (v.bumpCooldown > 0) v.bumpCooldown -= dt;
       if (v.yieldTimer > 0) v.yieldTimer -= dt;
       if (v.beepCooldown > 0) v.beepCooldown -= dt;
@@ -1024,6 +1101,7 @@ export function createNpcTrafficRig(
   return {
     group,
     vehicles,
+    setFriendsEnabled,
     reactToHorn,
     handlePlayerBump,
     update,

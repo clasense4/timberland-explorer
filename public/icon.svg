@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Timberland Explorer">
+  <rect width="128" height="128" rx="28" fill="#0d1712"/>
+  <path d="M20 82 L40 44 L56 68 L74 36 L108 82 Z" fill="#183226"/>
+  <circle cx="92" cy="30" r="8" fill="#fbbf24"/>
+  <path d="M22 72 H106 V60 L82 58 L71 42 H44 L36 58 L22 61 Z" fill="#d93829"/>
+  <rect x="46" y="46" width="22" height="11" rx="2.5" fill="#0f172a"/>
+  <circle cx="38" cy="80" r="15" fill="#181c20" stroke="#e2e8f0" stroke-width="4"/>
+  <circle cx="38" cy="80" r="6" fill="#fbbf24"/>
+  <circle cx="90" cy="80" r="15" fill="#181c20" stroke="#e2e8f0" stroke-width="4"/>
+  <circle cx="90" cy="80" r="6" fill="#fbbf24"/>
+</svg>

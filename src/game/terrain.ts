@@ -51,6 +51,14 @@ function grandRiverSlope(x: number): number {
   return 0.0052 * 34 * Math.cos(x * 0.0052);
 }
 
+export function iceRiverZ(x: number): number {
+  return 96 + Math.sin(x * 0.011 + 0.4) * 36 + Math.cos(x * 0.022) * 12;
+}
+
+function iceRiverSlope(x: number): number {
+  return 0.011 * 36 * Math.cos(x * 0.011 + 0.4) - 0.022 * 12 * Math.sin(x * 0.022);
+}
+
 export function getGrandBiomeWeights(x: number, z: number): {
   wood: number;
   desert: number;
@@ -255,6 +263,42 @@ export const GRAND_ZONE_LABELS: ZoneLabel[] = [
   { name: 'Grand Canal', x: 0, z: 165 },
 ];
 
+export const ICE_RAMPS: RampSpec[] = [
+  { x: 0, z: -48, yaw: Math.PI, width: 9.5, length: 15, height: 3.3 },
+  { x: 108, z: -26, yaw: 0.55, width: 9.5, length: 15, height: 3.6 },
+  { x: -118, z: -42, yaw: -0.65, width: 9.5, length: 15, height: 3.5 },
+  { x: 165, z: 225, yaw: 1.55, width: 10.0, length: 16, height: 3.8 },
+  { x: -165, z: 215, yaw: -1.35, width: 9.8, length: 15, height: 3.6 },
+  { x: 245, z: -165, yaw: -0.9, width: 9.8, length: 16, height: 3.9 },
+  { x: -255, z: -175, yaw: 0.85, width: 9.5, length: 15, height: 3.7 },
+  { x: 0, z: -255, yaw: Math.PI / 2, width: 10.0, length: 16, height: 3.9 },
+  { x: 355, z: 185, yaw: -0.35, width: 10.0, length: 16, height: 4.0 },
+  { x: -355, z: 195, yaw: 0.35, width: 10.0, length: 16, height: 3.8 },
+  { x: 280, z: -320, yaw: 2.3, width: 9.8, length: 16, height: 3.8 },
+  { x: -290, z: -315, yaw: -2.2, width: 9.8, length: 16, height: 3.8 },
+  { x: 95, z: 365, yaw: 1.5, width: 10.0, length: 16, height: 3.9 },
+  { x: -110, z: 360, yaw: -1.5, width: 9.8, length: 15, height: 3.7 },
+];
+
+export const ICE_BRIDGES: BridgeSpec[] = [
+  makeRiverBridge(-245, 12.0, 36, 1.05, iceRiverZ, iceRiverSlope),
+  makeRiverBridge(0, 13.0, 36, 1.05, iceRiverZ, iceRiverSlope),
+  makeRiverBridge(245, 12.0, 36, 1.05, iceRiverZ, iceRiverSlope),
+];
+
+export const ICE_ZONE_LABELS: ZoneLabel[] = [
+  { name: 'Base Outpost', x: 0, z: 16 },
+  { name: 'Aurora Citadel', x: 185, z: 265 },
+  { name: 'Frost Lodge', x: -185, z: -165 },
+  { name: 'Glacial River', x: 0, z: 96 },
+  { name: 'Aurora Lagoon', x: 190, z: -155 },
+  { name: 'Frost Tarn', x: -205, z: 195 },
+  { name: 'Crystal Ridge', x: 345, z: -45 },
+  { name: 'Snow Bowl', x: -345, z: 20 },
+  { name: 'North Icefield', x: 0, z: -335 },
+  { name: 'South Glacier', x: 0, z: 355 },
+];
+
 // Active map pointer so pure terrain physics helpers remain fast and ergonomic
 let activeMapId: MapId = 'timberland';
 
@@ -268,6 +312,7 @@ export function getActiveTerrainMap(): MapId {
 
 export function getMapRamps(mapId: MapId = activeMapId): RampSpec[] {
   if (mapId === 'grand') return GRAND_RAMPS;
+  if (mapId === 'ice') return ICE_RAMPS;
   if (mapId === 'canyon') return CANYON_RAMPS;
   if (mapId === 'city') return CITY_RAMPS;
   return TIMBERLAND_RAMPS;
@@ -275,6 +320,7 @@ export function getMapRamps(mapId: MapId = activeMapId): RampSpec[] {
 
 export function getMapBridges(mapId: MapId = activeMapId): BridgeSpec[] {
   if (mapId === 'grand') return GRAND_BRIDGES;
+  if (mapId === 'ice') return ICE_BRIDGES;
   if (mapId === 'canyon') return CANYON_BRIDGES;
   if (mapId === 'city') return CITY_BRIDGES;
   return TIMBERLAND_BRIDGES;
@@ -282,6 +328,7 @@ export function getMapBridges(mapId: MapId = activeMapId): BridgeSpec[] {
 
 export function getMapZoneLabels(mapId: MapId = activeMapId): ZoneLabel[] {
   if (mapId === 'grand') return GRAND_ZONE_LABELS;
+  if (mapId === 'ice') return ICE_ZONE_LABELS;
   if (mapId === 'canyon') return CANYON_ZONE_LABELS;
   if (mapId === 'city') return CITY_ZONE_LABELS;
   return TIMBERLAND_ZONE_LABELS;
@@ -306,6 +353,13 @@ export function creekSignedDistance(x: number, z: number, mapId: MapId = activeM
     const desertOasis = Math.hypot(x - 360, z + 210) - 28;
     const iceLagoon = Math.hypot(x - 420, z - 360) - 34;
     return Math.min(dRiver, woodPond + 6, desertOasis + 6, iceLagoon + 6);
+  }
+
+  if (mapId === 'ice') {
+    const dRiver = Math.abs(z - iceRiverZ(x));
+    const auroraLagoon = Math.hypot(x - 190, z + 155) - 30;
+    const frostTarn = Math.hypot(x + 205, z - 195) - 24;
+    return Math.min(dRiver, auroraLagoon + 6, frostTarn + 5);
   }
 
   if (mapId === 'city') {
@@ -379,6 +433,15 @@ export function trailFactorAt(x: number, z: number, mapId: MapId = activeMapId):
     const dRoad = grandRoadDistance(x, z);
     const road = 1 - smoothstep(10.0, 15.0, dRoad);
     return Math.max(plaza, road);
+  }
+
+  if (mapId === 'ice') {
+    const plaza = Math.max(0, 1 - smoothstep(32, 48, Math.hypot(x, z)));
+    const northLoop = Math.abs(Math.hypot(x / 310, (z + 180) / 145) - 1.0) * 185;
+    const southLoop = Math.abs(Math.hypot(x / 315, (z - 285) / 120) - 1.0) * 160;
+    const spine = Math.abs(z) < 420 ? Math.abs(x) : 999;
+    const d = Math.min(northLoop, southLoop, spine);
+    return Math.max(plaza, 1 - smoothstep(5.5, 11.5, d));
   }
 
   if (mapId === 'city') {
@@ -504,6 +567,47 @@ export function groundHeightAt(x: number, z: number, mapId: MapId = activeMapId)
       h = THREE.MathUtils.lerp(h, -1.35, riverCarve);
     }
 
+    return h;
+  }
+
+  if (mapId === 'ice') {
+    const spawnDist = Math.hypot(x, z);
+    const spawnFlatten = smoothstep(18, 48, spawnDist);
+    const drifts =
+      Math.sin(x * 0.015 + 0.4) * Math.cos(z * 0.014 - 0.2) * 5.2 +
+      Math.cos(x * 0.032 - z * 0.025) * 2.4 +
+      Math.sin((x - z) * 0.008) * 3.4;
+
+    const eastRidge = Math.max(0, 1 - smoothstep(18, 108, Math.hypot(x - 345, z + 45))) * 18.5;
+    const westBowl = Math.max(0, 1 - smoothstep(22, 95, Math.hypot(x + 345, z - 20))) * 14.5;
+    const northPeak = Math.max(0, 1 - smoothstep(22, 115, Math.hypot(x - 15, z + 390))) * 22.0;
+    const southPeak = Math.max(0, 1 - smoothstep(22, 112, Math.hypot(x + 25, z - 425))) * 19.5;
+    const citFlat = smoothstep(24, 52, Math.hypot(x - 185, z - 265));
+    const lodgeFlat = smoothstep(18, 44, Math.hypot(x + 185, z + 165));
+
+    const r = Math.hypot(x, z);
+    const rimT = smoothstep(515, 785, r);
+    const rimNoise =
+      0.78 +
+      0.24 * Math.sin(Math.atan2(z, x) * 6.0 + 0.8) +
+      0.2 * Math.cos(Math.atan2(z, x) * 11.0);
+    const glacierRim = rimT * rimT * 92 * rimNoise;
+
+    let h =
+      0.35 +
+      drifts * spawnFlatten * citFlat * lodgeFlat +
+      eastRidge +
+      westBowl +
+      northPeak +
+      southPeak +
+      glacierRim;
+    h = Math.max(0.28, h);
+
+    const riverD = creekSignedDistance(x, z, 'ice');
+    const riverCarve = 1 - smoothstep(7.0, 18.0, riverD);
+    if (riverCarve > 0) {
+      h = THREE.MathUtils.lerp(h, -1.3, riverCarve);
+    }
     return h;
   }
 
@@ -810,6 +914,21 @@ export function getZoneNameAt(x: number, z: number, mapId: MapId = activeMapId):
     return 'Frost Glacier';
   }
 
+  if (mapId === 'ice') {
+    if (groundHeightAt(x, z, 'ice') < WATER_LEVEL + 0.08) return 'Glacial River';
+    if (Math.hypot(x - 185, z - 265) < 72) return 'Aurora Citadel';
+    if (Math.hypot(x + 185, z + 165) < 64) return 'Frost Lodge';
+    if (Math.hypot(x - 190, z + 155) < 58) return 'Aurora Lagoon';
+    if (Math.hypot(x + 205, z - 195) < 54) return 'Frost Tarn';
+    if (Math.hypot(x - 345, z + 45) < 88) return 'Crystal Ridge';
+    if (Math.hypot(x + 345, z - 20) < 88) return 'Snow Bowl';
+    if (Math.hypot(x, z) < 44) return 'Base Outpost';
+    if (Math.hypot(x, z) > 505) return 'Glacier Peaks';
+    if (z < -220) return 'North Icefield';
+    if (z > 220) return 'South Glacier';
+    return 'Frostbite Glacier';
+  }
+
   if (mapId === 'city') {
     if (groundHeightAt(x, z, 'city') < WATER_LEVEL + 0.08) return 'Harbor River';
     if (Math.hypot(x, z + 180) < 58) return 'Skyline Spire';
@@ -864,6 +983,7 @@ export function createTerrainAndWater(
   const group = new THREE.Group();
   const isCanyon = mapId === 'canyon';
   const isCity = mapId === 'city';
+  const isIce = mapId === 'ice';
   const isGrand = mapId === 'grand';
 
   const planeW = isGrand ? GRAND_HALF_X * 2 + 440 : TERRAIN_SIZE;
@@ -977,6 +1097,34 @@ export function createTerrainAndWater(
         colors[i * 3] *= 0.78;
         colors[i * 3 + 1] *= 0.84;
         colors[i * 3 + 2] *= 0.92;
+      }
+    } else if (isIce) {
+      const iPatch = 0.5 + 0.5 * Math.sin(x * 0.02 - z * 0.016);
+      tmpColor.copy(cFrostWhite).lerp(cGlacierBlue, iPatch * 0.44);
+
+      if (trail > 0.02) {
+        tmpColor.lerp(cCityRock, trail * 0.65);
+      }
+
+      if (h < WATER_LEVEL + 0.8) {
+        const bankT = 1 - smoothstep(WATER_LEVEL - 0.35, WATER_LEVEL + 0.8, h);
+        tmpColor.lerp(cGlacierBlue, bankT * 0.82);
+      }
+
+      if (h > 13.5 || r > 515) {
+        const cliffT = smoothstep(13.5, 29.0, h);
+        tmpColor.lerp(cIceCliff, cliffT * 0.82);
+      }
+
+      const micro = Math.sin(x * 0.21) * Math.cos(z * 0.19) * 0.02;
+      colors[i * 3] = Math.min(1, Math.max(0, tmpColor.r + micro));
+      colors[i * 3 + 1] = Math.min(1, Math.max(0, tmpColor.g + micro));
+      colors[i * 3 + 2] = Math.min(1, Math.max(0, tmpColor.b + micro));
+
+      if (creekD < 8 && h < WATER_LEVEL) {
+        colors[i * 3] *= 0.76;
+        colors[i * 3 + 1] *= 0.88;
+        colors[i * 3 + 2] *= 0.96;
       }
     } else if (isCity) {
       const parkDist = Math.hypot(x + 225, z + 145);

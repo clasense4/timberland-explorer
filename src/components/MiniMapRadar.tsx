@@ -84,6 +84,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
 
     const isCanyon = mapId === 'canyon';
     const isCity = mapId === 'city';
+    const isIce = mapId === 'ice';
     const isGrand = mapId === 'grand';
     for (let py = 0; py < dims.offH; py++) {
       const wz = -dims.halfZ + (py / dims.offH) * dims.spanZ;
@@ -96,9 +97,9 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
         const creekD = creekSignedDistance(wx, wz, mapId);
         const trail = trailFactorAt(wx, wz, mapId);
 
-        let r = isCity ? 142 : isCanyon ? 218 : 56;
-        let g = isCity ? 152 : isCanyon ? 168 : 112;
-        let b = isCity ? 166 : isCanyon ? 112 : 58;
+        let r = isIce ? 220 : isCity ? 142 : isCanyon ? 218 : 56;
+        let g = isIce ? 238 : isCity ? 152 : isCanyon ? 168 : 112;
+        let b = isIce ? 250 : isCity ? 166 : isCanyon ? 112 : 58;
 
         if (isGrand) {
           const w = getGrandBiomeWeights(wx, wz);
@@ -119,9 +120,19 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
             b = 122;
           }
         } else if (h < WATER_LEVEL + 0.05 || creekD < 8.5) {
-          r = isCity ? 43 : isCanyon ? 45 : 56;
-          g = isCity ? 149 : isCanyon ? 204 : 178;
-          b = isCity ? 196 : isCanyon ? 190 : 216;
+          r = isIce ? 46 : isCity ? 43 : isCanyon ? 45 : 56;
+          g = isIce ? 168 : isCity ? 149 : isCanyon ? 204 : 178;
+          b = isIce ? 218 : isCity ? 196 : isCanyon ? 190 : 216;
+        } else if (isIce) {
+          if (trail > 0.28) {
+            r = 92;
+            g = 114;
+            b = 136;
+          } else if (h > 15 || rDist > WORLD_RADIUS) {
+            r = 116;
+            g = 148;
+            b = 176;
+          }
         } else if (isCity) {
           const inPark = Math.hypot(wx + 225, wz + 145) < 76;
           if (inPark) {
@@ -169,7 +180,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
       ctx.save();
       ctx.translate(bx, bz);
       ctx.rotate(-br.yaw);
-      ctx.fillStyle = isCity || isGrand ? '#38bdf8' : '#d97706';
+      ctx.fillStyle = isIce || isCity || isGrand ? '#38bdf8' : '#d97706';
       ctx.fillRect(
         (-br.width * dims.pxPerM) / 2,
         (-br.length * dims.pxPerM) / 2,
@@ -182,7 +193,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     getMapRamps(mapId).forEach((rmp) => {
       const rx = (rmp.x + dims.halfX) * dims.pxPerM;
       const rz = (rmp.z + dims.halfZ) * dims.pxPerM;
-      ctx.fillStyle = isCity || isGrand ? '#facc15' : isCanyon ? '#ef4444' : '#fb923c';
+      ctx.fillStyle = isIce ? '#38bdf8' : isCity || isGrand ? '#facc15' : isCanyon ? '#ef4444' : '#fb923c';
       ctx.beginPath();
       ctx.arc(rx, rz, 2.3, 0, Math.PI * 2);
       ctx.fill();
@@ -372,10 +383,10 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     <button
       type="button"
       onClick={onOpenBigMap}
-      className="pointer-events-auto group relative h-[84px] w-[84px] shrink-0 cursor-pointer rounded-full shadow-xl transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-amber-400 sm:h-[108px] sm:w-[108px]"
-      style={{ backgroundColor: 'rgba(15, 24, 19, 0.86)' }}
-      aria-label="Open full forest map"
-      title="Tap to open big map"
+      className="pointer-events-auto group relative h-[72px] w-[72px] shrink-0 cursor-pointer rounded-full border border-white/12 shadow-xl transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-amber-400 [@media(max-height:480px)]:h-[78px] [@media(max-height:480px)]:w-[78px] sm:h-[108px] sm:w-[108px]"
+      style={{ backgroundColor: 'rgba(11, 18, 15, 0.88)' }}
+      aria-label="Open full map"
+      title="Tap to open big map (M)"
     >
       <canvas
         ref={canvasRef}
@@ -384,11 +395,11 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
         className="h-full w-full rounded-full"
       />
       <span
-        className="pointer-events-none absolute -bottom-1 right-0 flex items-center gap-0.5 rounded-md border border-white/25 px-1.5 py-0.5 text-[9px] font-bold text-stone-100 shadow"
-        style={{ backgroundColor: 'rgba(15, 24, 19, 0.92)' }}
+        className="pointer-events-none absolute -bottom-1 right-0 flex items-center gap-0.5 rounded-md border border-white/18 px-1.5 py-0.5 text-[9px] font-semibold text-stone-100 shadow"
+        style={{ backgroundColor: 'rgba(11, 18, 15, 0.94)' }}
       >
         <Maximize2 className="h-2.5 w-2.5 text-amber-300" />
-        <span>MAP</span>
+        <span>Map</span>
       </span>
     </button>
   );
