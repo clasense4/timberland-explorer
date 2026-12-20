@@ -34,22 +34,24 @@ wss://timberland-multiplayer.<your-subdomain>.workers.dev/ws
 
 Either:
 - **Quick way:** Open the game, click **Online**, paste that `wss://...` URL, pick a nickname (e.g., `Dad`), keep the room code (e.g., `family`), and click **Join World**. Then tap **Copy Invite Link** and text it to your son!
-- **Permanent default:** Add this line to your frontend `.env` (or hosting environment variables) before building:
+- **Permanent default:** Add this environment variable to your build/deployment settings for `timberlandexplorer.serverless.id` so it's prefilled on every visit:
 
   ```env
   VITE_MULTIPLAYER_URL=wss://timberland-multiplayer.<your-subdomain>.workers.dev/ws
   ```
 
-## Optional: Lock Allowed Origins
+  Then trigger a redeploy of the frontend.
 
-In `wrangler.toml`, set `ALLOWED_ORIGINS` to your deployed frontend URL(s) (comma-separated) if you want to restrict which websites can connect to your Worker:
+## Allowed Origins (Pre-configured)
+
+`wrangler.toml` is already configured to accept connections from your HTTPS site:
 
 ```toml
 [vars]
-ALLOWED_ORIGINS = "https://your-game.pages.dev"
+ALLOWED_ORIGINS = "https://timberlandexplorer.serverless.id"
 ```
 
-Then run `npm run deploy` again.
+If you also want to test multiplayer from `localhost` or another preview URL, append that origin (comma-separated) and run `npm run deploy` again.
 
 ## Hosting the Frontend on Cloudflare Pages (Optional)
 

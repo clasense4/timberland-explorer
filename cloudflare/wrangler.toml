@@ -12,7 +12,7 @@ bindings = [
 tag = "v1"
 new_sqlite_classes = ["GameRoom"]
 
-# Optional: lock WebSocket connections to specific comma-separated origins.
-# Leave empty to allow any origin (handy while testing from AI Studio preview & local dev).
+# Restrict WebSocket connections to your deployed game domain.
+# (Add comma-separated dev/preview origins if testing from localhost or preview, or set to "" to allow any origin.)
 [vars]
-ALLOWED_ORIGINS = ""
+ALLOWED_ORIGINS = "https://timberlandexplorer.serverless.id"
