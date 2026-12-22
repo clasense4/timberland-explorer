@@ -100,6 +100,7 @@ interface VehicleSpec {
   restSag: number;
   maxComp: number;
   hoodHeight: number;
+  hoodForward: number;
   roofHeight: number;
   maxClimbStep: number;
   rollFactor: number;
@@ -120,7 +121,8 @@ const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
     turnRate: 2.55,
     restSag: 0.26,
     maxComp: 0.54,
-    hoodHeight: 2.75,
+    hoodHeight: 2.28,
+    hoodForward: 1.18,
     roofHeight: 2.72,
     maxClimbStep: 1.15,
     rollFactor: 3.2,
@@ -139,7 +141,8 @@ const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
     turnRate: 3.15,
     restSag: 0.21,
     maxComp: 0.44,
-    hoodHeight: 2.05,
+    hoodHeight: 1.82,
+    hoodForward: 1.08,
     roofHeight: 1.96,
     maxClimbStep: 0.95,
     rollFactor: 2.1,
@@ -158,7 +161,8 @@ const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
     turnRate: 2.85,
     restSag: 0.28,
     maxComp: 0.58,
-    hoodHeight: 2.42,
+    hoodHeight: 2.38,
+    hoodForward: 1.22,
     roofHeight: 2.95,
     maxClimbStep: 1.48,
     rollFactor: 2.6,
@@ -177,7 +181,8 @@ const VEHICLE_SPECS: Record<VehicleType, VehicleSpec> = {
     turnRate: 3.35,
     restSag: 0.16,
     maxComp: 0.34,
-    hoodHeight: 1.72,
+    hoodHeight: 1.66,
+    hoodForward: 1.16,
     roofHeight: 1.88,
     maxClimbStep: 0.85,
     rollFactor: 1.35,
@@ -555,7 +560,8 @@ export class MonsterTruckGameEngine {
   private helperArrowGroup: THREE.Group;
   private helperArrowGeo1: THREE.BufferGeometry;
   private helperArrowGeo2: THREE.BufferGeometry;
-  private helperArrowMat: THREE.MeshStandardMaterial;
+  private helperArrowMat: THREE.MeshBasicMaterial;
+  private helperArrowOutlineMat: THREE.MeshBasicMaterial;
   private helperArrowYaw = 0;
   private photoMode = false;
   private photoFilter: PhotoFilter = 'none';
@@ -884,26 +890,51 @@ export class MonsterTruckGameEngine {
     fireworkPoints.frustumCulled = false;
     this.scene.add(fireworkPoints);
 
-    // 7. Helper Mode 3D Floating Guide Arrow (hovers above truck pointing to nearest star)
+    // 7. Helper Mode 3D Floating Guide Arrow (unified extruded arrow with crisp dark outline)
     this.helperArrowGroup = new THREE.Group();
-    this.helperArrowMat = new THREE.MeshStandardMaterial({
-      color: 0xfde047,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 0.92,
-      roughness: 0.2,
-      metalness: 0.35,
+    this.helperArrowMat = new THREE.MeshBasicMaterial({
+      color: 0xffc300,
+      toneMapped: false,
     });
-    this.helperArrowGeo1 = new THREE.BoxGeometry(0.42, 0.28, 1.15);
-    this.helperArrowGeo1.translate(0, 0, 0.28);
-    const arrowShaft = new THREE.Mesh(this.helperArrowGeo1, this.helperArrowMat);
-    this.helperArrowGroup.add(arrowShaft);
+    this.helperArrowOutlineMat = new THREE.MeshBasicMaterial({
+      color: 0x0f172a,
+      side: THREE.BackSide,
+    });
 
-    this.helperArrowGeo2 = new THREE.ConeGeometry(0.62, 0.92, 4);
-    this.helperArrowGeo2.rotateY(Math.PI / 4);
+    const arrowShape = new THREE.Shape();
+    arrowShape.moveTo(0, 1.32);      // Tip (+Y -> -Z after rotateX)
+    arrowShape.lineTo(0.86, 0.22);   // Right barb outer
+    arrowShape.lineTo(0.32, 0.22);   // Right neck inner
+    arrowShape.lineTo(0.32, -0.92);  // Right tail
+    arrowShape.lineTo(-0.32, -0.92); // Left tail
+    arrowShape.lineTo(-0.32, 0.22);  // Left neck inner
+    arrowShape.lineTo(-0.86, 0.22);  // Left barb outer
+    arrowShape.closePath();
+
+    const coreDepth = 0.22;
+    this.helperArrowGeo1 = new THREE.ExtrudeGeometry(arrowShape, {
+      depth: coreDepth,
+      bevelEnabled: false,
+    });
+    this.helperArrowGeo1.translate(0, 0, -coreDepth / 2);
+    this.helperArrowGeo1.rotateX(-Math.PI / 2);
+    const arrowCore = new THREE.Mesh(this.helperArrowGeo1, this.helperArrowMat);
+    arrowCore.renderOrder = 10;
+    this.helperArrowGroup.add(arrowCore);
+
+    const outlineDepth = 0.34;
+    this.helperArrowGeo2 = new THREE.ExtrudeGeometry(arrowShape, {
+      depth: outlineDepth,
+      bevelEnabled: true,
+      bevelThickness: 0.04,
+      bevelSize: 0.1,
+      bevelSegments: 1,
+    });
+    this.helperArrowGeo2.translate(0, 0, -outlineDepth / 2);
     this.helperArrowGeo2.rotateX(-Math.PI / 2);
-    this.helperArrowGeo2.translate(0, 0, -0.68);
-    const arrowTip = new THREE.Mesh(this.helperArrowGeo2, this.helperArrowMat);
-    this.helperArrowGroup.add(arrowTip);
+    const arrowOutline = new THREE.Mesh(this.helperArrowGeo2, this.helperArrowOutlineMat);
+    arrowOutline.renderOrder = 9;
+    this.helperArrowGroup.add(arrowOutline);
 
     this.helperArrowGroup.visible = false;
     this.scene.add(this.helperArrowGroup);
@@ -1057,6 +1088,10 @@ export class MonsterTruckGameEngine {
 
     // Subtle hop so the vehicle swap feels tactile
     this.chassisBounceVel = 2.2;
+    if (this.cameraMode === 'hood') {
+      this.recenterCamera();
+      this.updateCamera(1);
+    }
     this.network.sendCustomize(this.vehicleType, this.truckColor);
     this.emitHud();
   }
@@ -1139,6 +1174,9 @@ export class MonsterTruckGameEngine {
   public setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
     this.recenterCamera();
+    if (mode === 'hood') {
+      this.updateCamera(1);
+    }
   }
 
   public setMusicTrack(track: MusicTrackId): void {
@@ -2694,16 +2732,20 @@ export class MonsterTruckGameEngine {
     if (this.cameraMode === 'hood') {
       const truckSin = Math.sin(this.yaw);
       const truckCos = Math.cos(this.yaw);
-      const hoodH = VEHICLE_SPECS[this.vehicleType].hoodHeight;
+      const spec = VEHICLE_SPECS[this.vehicleType];
+      const hoodH = spec.hoodHeight;
+      const hoodFwd = spec.hoodForward;
+      // Lift slightly with nose pitch so climbing slopes or landing never dips into the hood
+      const pitchLift = Math.sin(this.pitchAngle) * hoodFwd;
       _camDesired.set(
-        this.pos.x - truckSin * 0.35,
-        this.pos.y + hoodH,
-        this.pos.z - truckCos * 0.35
+        this.pos.x - truckSin * hoodFwd,
+        this.pos.y + hoodH + pitchLift,
+        this.pos.z - truckCos * hoodFwd
       );
       _camLookTarget.set(
-        this.pos.x + _forwardVec.x * 18.0,
-        this.pos.y + (hoodH - 0.65) - Math.sin(this.orbitPitchOffset) * 8.0,
-        this.pos.z + _forwardVec.z * 18.0
+        _camDesired.x + _forwardVec.x * 20.0,
+        _camDesired.y - 0.55 - Math.sin(this.orbitPitchOffset) * 8.0 + Math.sin(this.pitchAngle) * 14.0,
+        _camDesired.z + _forwardVec.z * 20.0
       );
     } else {
       const baseDist = (this.cameraMode === 'wide' ? 17.5 : 10.8) * this.orbitZoomScale;
@@ -2728,10 +2770,15 @@ export class MonsterTruckGameEngine {
       _camDesired.y = groundAtCam + 1.35;
     }
 
-    const dampLambda = this.isDraggingLook ? 22 : this.cameraMode === 'hood' ? 16 : 7.8;
-    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camDesired.x, dampLambda, dt);
-    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camDesired.y, dampLambda, dt);
-    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camDesired.z, dampLambda, dt);
+    if (this.cameraMode === 'hood') {
+      // Lock directly to the front hood with zero trailing lag so high speed never drags into the cab
+      this.camera.position.copy(_camDesired);
+    } else {
+      const dampLambda = this.isDraggingLook ? 22 : 7.8;
+      this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camDesired.x, dampLambda, dt);
+      this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camDesired.y, dampLambda, dt);
+      this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camDesired.z, dampLambda, dt);
+    }
     this.camera.lookAt(_camLookTarget);
 
     const isShortLandscape = this.camera.aspect > 1.75 && (this.container.clientHeight || window.innerHeight) < 520;
@@ -2909,11 +2956,27 @@ export class MonsterTruckGameEngine {
           const targetYaw = Math.atan2(-(nearestX - this.pos.x), -(nearestZ - this.pos.z));
           const delta = ((targetYaw - this.helperArrowYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
           this.helperArrowYaw += delta * (1 - Math.exp(-10 * dt));
-          this.helperArrowGroup.position.set(
-            this.pos.x,
-            this.pos.y + 2.85 + Math.sin(elapsed * 4.2) * 0.14,
-            this.pos.z
-          );
+          const spec = VEHICLE_SPECS[this.vehicleType];
+          const bob = Math.sin(elapsed * 4.2) * 0.14;
+          const pulse = 1.0 + Math.sin(elapsed * 4.8) * 0.05;
+          if (this.cameraMode === 'hood') {
+            const lookSin = Math.sin(this.yaw + this.orbitYawOffset);
+            const lookCos = Math.cos(this.yaw + this.orbitYawOffset);
+            this.helperArrowGroup.position.set(
+              this.pos.x - lookSin * (spec.hoodForward + 7.2),
+              this.pos.y + spec.hoodHeight + 1.85 + bob,
+              this.pos.z - lookCos * (spec.hoodForward + 7.2)
+            );
+            this.helperArrowGroup.scale.setScalar(0.68 * pulse);
+          } else {
+            const heightLift = this.cameraMode === 'wide' ? 1.05 : 0.85;
+            this.helperArrowGroup.position.set(
+              this.pos.x,
+              this.pos.y + spec.roofHeight + heightLift + bob,
+              this.pos.z
+            );
+            this.helperArrowGroup.scale.setScalar((this.cameraMode === 'wide' ? 1.18 : 0.96) * pulse);
+          }
           this.helperArrowGroup.rotation.set(0, this.helperArrowYaw, 0);
         } else {
           this.helperArrowGroup.visible = false;
@@ -2977,6 +3040,7 @@ export class MonsterTruckGameEngine {
     this.helperArrowGeo1.dispose();
     this.helperArrowGeo2.dispose();
     this.helperArrowMat.dispose();
+    this.helperArrowOutlineMat.dispose();
     this.envRT.dispose();
     this.renderer.dispose();
 
