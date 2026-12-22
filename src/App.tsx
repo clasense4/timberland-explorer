@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { HudOverlay } from './components/HudOverlay';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { MonsterTruckGameEngine } from './game/engine';
-import { sanitizeNickname, sanitizeRoomCode, sanitizeWsUrl } from './game/network';
+import {
+  DEFAULT_MULTIPLAYER_URL,
+  sanitizeNickname,
+  sanitizeRoomCode,
+  sanitizeWsUrl,
+} from './game/network';
 import type {
   CameraMode,
   HudSnapshot,
@@ -47,15 +52,19 @@ export default function App() {
   const [mpStatus, setMpStatus] = useState<MultiplayerStatus>('offline');
   const [mpMessage, setMpMessage] = useState<string | undefined>(undefined);
   const [mpServerUrl, setMpServerUrl] = useState<string>(() => {
-    if (typeof window === 'undefined') return '';
+    if (typeof window === 'undefined') return DEFAULT_MULTIPLAYER_URL;
     const qWs = new URLSearchParams(window.location.search).get('ws');
     if (qWs) {
       const valid = sanitizeWsUrl(qWs);
       if (valid) return valid;
     }
-    const saved = window.localStorage.getItem('timberland:mpUrl');
-    if (saved) return saved;
-    return import.meta.env.VITE_MULTIPLAYER_URL || '';
+    try {
+      window.localStorage.removeItem('timberland:mpUrl');
+    } catch {
+      // Ignore storage errors
+    }
+    const envUrl = sanitizeWsUrl(import.meta.env.VITE_MULTIPLAYER_URL || '');
+    return envUrl || DEFAULT_MULTIPLAYER_URL;
   });
   const [mpRoomCode, setMpRoomCode] = useState<string>(() => {
     if (typeof window === 'undefined') return 'family';
@@ -117,6 +126,25 @@ export default function App() {
       setMpStatus(status);
       setMpMessage(message);
     });
+
+    const params = new URLSearchParams(window.location.search);
+    const hasInviteParams = Boolean(params.get('ws') || params.get('room'));
+    let autoEnabled = true;
+    try {
+      autoEnabled = window.localStorage.getItem('timberland:mpAuto') !== 'off';
+    } catch {
+      autoEnabled = true;
+    }
+    if (mpServerUrl && (autoEnabled || hasInviteParams)) {
+      const cleanUrl = sanitizeWsUrl(mpServerUrl);
+      if (cleanUrl) {
+        engine.connectMultiplayer(
+          cleanUrl,
+          sanitizeRoomCode(mpRoomCode),
+          sanitizeNickname(mpNickname)
+        );
+      }
+    }
 
     const handleKey = (down: boolean) => (e: KeyboardEvent) => {
       const code = e.code;
@@ -259,9 +287,10 @@ export default function App() {
     setMpRoomCode(cleanRoom);
     setMpNickname(cleanName);
     try {
-      window.localStorage.setItem('timberland:mpUrl', cleanUrl);
+      window.localStorage.removeItem('timberland:mpUrl');
       window.localStorage.setItem('timberland:mpRoom', cleanRoom);
       window.localStorage.setItem('timberland:mpName', cleanName);
+      window.localStorage.setItem('timberland:mpAuto', 'on');
     } catch {
       // Ignore storage errors
     }
@@ -269,6 +298,11 @@ export default function App() {
   }, []);
 
   const handleDisconnectMp = useCallback(() => {
+    try {
+      window.localStorage.setItem('timberland:mpAuto', 'off');
+    } catch {
+      // Ignore storage errors
+    }
     engineRef.current?.disconnectMultiplayer();
   }, []);
 

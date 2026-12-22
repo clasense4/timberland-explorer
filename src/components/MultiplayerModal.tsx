@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Loader2, Users, Wifi, WifiOff, X } from 'lucide-react';
-import { sanitizeNickname, sanitizeRoomCode, sanitizeWsUrl } from '../game/network';
+import {
+  DEFAULT_MULTIPLAYER_URL,
+  sanitizeNickname,
+  sanitizeRoomCode,
+  sanitizeWsUrl,
+} from '../game/network';
 import type { MultiplayerStatus, RemotePlayerMarker } from '../game/types';
 
 interface MultiplayerModalProps {
@@ -28,36 +33,34 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   onConnect,
   onDisconnect,
 }) => {
-  const [urlInput, setUrlInput] = useState(serverUrl);
   const [roomInput, setRoomInput] = useState(roomCode);
   const [nameInput, setNameInput] = useState(nickname);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setUrlInput(serverUrl);
       setRoomInput(roomCode);
       setNameInput(nickname);
     }
-  }, [open, serverUrl, roomCode, nickname]);
+  }, [open, roomCode, nickname]);
 
   if (!open) return null;
 
   const isOnline = status === 'connected';
   const isBusy = status === 'connecting' || status === 'reconnecting';
-  const validUrl = sanitizeWsUrl(urlInput);
+  const validUrl = sanitizeWsUrl(serverUrl) || DEFAULT_MULTIPLAYER_URL;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validUrl) return;
     onConnect(validUrl, sanitizeRoomCode(roomInput), sanitizeNickname(nameInput));
   };
 
   const handleCopyInvite = async () => {
-    if (!validUrl) return;
     const shareUrl = new URL(window.location.origin + window.location.pathname);
     shareUrl.searchParams.set('room', sanitizeRoomCode(roomInput));
-    shareUrl.searchParams.set('ws', validUrl);
+    if (validUrl !== DEFAULT_MULTIPLAYER_URL) {
+      shareUrl.searchParams.set('ws', validUrl);
+    }
     try {
       await navigator.clipboard.writeText(shareUrl.toString());
       setCopied(true);
@@ -187,32 +190,6 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                 className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white placeholder-stone-500 focus:border-fuchsia-400 focus:outline-none disabled:opacity-60"
               />
             </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="mp-url"
-              className="mb-1 block text-[11px] font-semibold text-stone-300"
-            >
-              Cloudflare Worker URL
-            </label>
-            <input
-              id="mp-url"
-              type="text"
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
-              placeholder="wss://timberland-multiplayer.your-name.workers.dev/ws"
-              disabled={isOnline}
-              className="w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-xs text-white placeholder-stone-500 focus:border-fuchsia-400 focus:outline-none disabled:opacity-60"
-            />
-            {!urlInput.trim() && (
-              <p className="mt-1.5 text-[11px] leading-relaxed text-stone-400">
-                Deploy the Worker in <span className="font-mono text-stone-200">cloudflare/</span>{' '}
-                once (see <span className="font-mono text-stone-200">cloudflare/README.md</span>),
-                then paste your <span className="font-mono text-stone-200">wss://...</span> URL
-                here.
-              </p>
-            )}
           </div>
 
           {isOnline ? (

@@ -63,6 +63,8 @@ export interface JoinConfig {
   colorId: TruckColorId;
 }
 
+export const DEFAULT_MULTIPLAYER_URL = 'wss://timberland-multiplayer.clasense4.workers.dev/ws';
+
 export function sanitizeWsUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -190,6 +192,14 @@ export class MultiplayerClient {
         this.status = 'offline';
         this.localPlayerId = null;
         this.callbacks.onStatus('offline');
+        return;
+      }
+      if (!this.localPlayerId && this.reconnectAttempt >= 3) {
+        this.status = 'error';
+        this.callbacks.onStatus(
+          'error',
+          'Could not connect to the online server. Check your internet connection or try opening https://timberlandexplorer.serverless.id/.'
+        );
         return;
       }
       this.scheduleReconnect();
