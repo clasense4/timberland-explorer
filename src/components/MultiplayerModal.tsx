@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Loader2, Users, Wifi, WifiOff, X } from 'lucide-react';
+import { Check, Copy, Loader2, Navigation, Users, Wifi, WifiOff, X } from 'lucide-react';
 import {
   DEFAULT_MULTIPLAYER_URL,
   sanitizeNickname,
@@ -19,6 +19,7 @@ interface MultiplayerModalProps {
   onClose: () => void;
   onConnect: (serverUrl: string, room: string, name: string) => void;
   onDisconnect: () => void;
+  onTeleportToPlayer: (playerId: string) => void;
 }
 
 export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
@@ -32,6 +33,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
   onClose,
   onConnect,
   onDisconnect,
+  onTeleportToPlayer,
 }) => {
   const [roomInput, setRoomInput] = useState(roomCode);
   const [nameInput, setNameInput] = useState(nickname);
@@ -198,17 +200,30 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({
                 <div className="mb-1.5 text-[11px] font-semibold text-stone-400">
                   Players in “{sanitizeRoomCode(roomInput)}”
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="rounded-lg bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-200">
-                    {sanitizeNickname(nameInput)} (You)
-                  </span>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-200">
+                    <span>{sanitizeNickname(nameInput)} (You)</span>
+                  </div>
                   {remotePlayers.map((p) => (
-                    <span
+                    <div
                       key={p.id}
-                      className="rounded-lg bg-fuchsia-500/20 px-2.5 py-1 text-xs font-semibold text-fuchsia-200"
+                      className="flex items-center justify-between gap-2 rounded-lg bg-fuchsia-500/15 px-2.5 py-1.5"
                     >
-                      {p.name}
-                    </span>
+                      <span className="truncate text-xs font-semibold text-fuchsia-100">
+                        {p.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTeleportToPlayer(p.id);
+                          onClose();
+                        }}
+                        className="flex shrink-0 items-center gap-1 rounded-md bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-stone-950 transition-colors hover:bg-amber-300"
+                      >
+                        <Navigation className="h-3 w-3 shrink-0" />
+                        <span>Go To</span>
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>

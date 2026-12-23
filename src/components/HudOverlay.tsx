@@ -71,6 +71,7 @@ interface HudOverlayProps {
   onSetMpOpen: (open: boolean) => void;
   onConnectMp: (serverUrl: string, room: string, name: string) => void;
   onDisconnectMp: () => void;
+  onTeleportToPlayer: (playerId: string) => void;
   onSelectMap: (mapId: MapId) => void;
   onSelectVehicle: (vehicleType: VehicleType) => void;
   onSelectColor: (color: TruckColorId) => void;
@@ -254,7 +255,7 @@ const TachometerGauge: React.FC<{ rpm: number; speedKmh: number; gear: number }>
         </div>
       </div>
 
-      <div className="hidden flex-col items-center justify-center border-l border-white/10 pl-2 sm:flex">
+      <div className="hidden flex-col items-center justify-center border-l border-white/10 pl-2 lg:flex">
         <span className="font-mono-tabular text-sm font-bold leading-none text-amber-300">
           G{gear}
         </span>
@@ -287,6 +288,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onSetMpOpen,
   onConnectMp,
   onDisconnectMp,
+  onTeleportToPlayer,
   onSelectMap,
   onSelectVehicle,
   onSelectColor,
@@ -510,25 +512,25 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             className="pointer-events-auto flex max-w-full min-w-0 items-center gap-2 rounded-xl border border-white/12 px-2.5 py-1.5 shadow-xl sm:gap-3.5 sm:px-4 sm:py-2"
             style={{ backgroundColor: HUD_SURFACE }}
           >
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1 overflow-hidden">
               <h1 className="font-display truncate text-xs font-bold tracking-tight text-stone-50 sm:text-sm lg:text-base">
                 {MAP_OPTIONS.find((m) => m.id === mapId)?.title ?? 'Timberland Explorer'}
               </h1>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-stone-300 sm:text-xs">
-                <span className="max-w-[76px] truncate font-medium text-amber-300 sm:max-w-[140px]">
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-[10px] text-stone-300 sm:text-xs">
+                <span className="min-w-0 truncate font-medium text-amber-300">
                   {hud.zoneName}
                 </span>
-                <span aria-hidden="true" className="text-stone-500">
+                <span aria-hidden="true" className="shrink-0 text-stone-500">
                   ·
                 </span>
                 <span className="font-mono-tabular shrink-0 whitespace-nowrap text-stone-100">
                   {hud.starsCollected}/{hud.totalStars}
-                  <span className="hidden sm:inline"> Stars</span>
+                  <span className="hidden lg:inline"> Stars</span>
                 </span>
-                <span aria-hidden="true" className="hidden text-stone-500 md:inline">
+                <span aria-hidden="true" className="hidden shrink-0 text-stone-500 lg:inline">
                   ·
                 </span>
-                <span className="hidden whitespace-nowrap text-stone-300 md:inline">
+                <span className="hidden shrink-0 whitespace-nowrap text-stone-300 lg:inline">
                   {activeVehicle.shortLabel}
                 </span>
               </div>
@@ -546,8 +548,17 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <TachometerGauge rpm={hud.rpm} speedKmh={hud.speedKmh} gear={hud.gear} />
           </div>
 
-          {(hud.inWater || hud.airborne) && (
-            <div className="flex items-center gap-1.5">
+          {(hud.inWater || hud.airborne || hud.boostPadActive || hud.recordToast) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {hud.boostPadActive && (
+                <div
+                  className="flex items-center gap-1 rounded-lg border border-cyan-300/60 px-2.5 py-1 text-[11px] font-bold text-cyan-100 shadow-md"
+                  style={{ backgroundColor: 'rgba(8, 102, 128, 0.9)' }}
+                >
+                  <Zap className="h-3.5 w-3.5 text-cyan-200" />
+                  <span>Boost!</span>
+                </div>
+              )}
               {hud.inWater && (
                 <div
                   className="flex items-center gap-1.5 rounded-lg border border-sky-300/35 px-2.5 py-1 text-[11px] font-semibold text-sky-200 shadow-md"
@@ -564,6 +575,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 >
                   <ArrowUp className="h-3.5 w-3.5 text-amber-300" />
                   <span>Air</span>
+                </div>
+              )}
+              {hud.recordToast && (
+                <div
+                  className="flex items-center gap-1.5 rounded-lg border border-amber-300/75 px-2.5 py-1 text-[11px] font-bold text-stone-950 shadow-lg"
+                  style={{ backgroundColor: '#facc15' }}
+                >
+                  <Trophy className="h-3.5 w-3.5 shrink-0 text-stone-950" />
+                  <span>{hud.recordToast}</span>
                 </div>
               )}
             </div>
@@ -594,7 +614,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                     hud.helperMode ? 'text-stone-950' : 'text-amber-300'
                   }`}
                 />
-                <span className="hidden md:inline">
+                <span className="hidden lg:inline">
                   {hud.helperMode ? 'Helper On' : 'Helper'}
                 </span>
               </button>
@@ -608,7 +628,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 aria-label="Enter Photo Mode"
               >
                 <Aperture className="h-4 w-4 shrink-0 text-cyan-300" />
-                <span className="hidden md:inline">Photo</span>
+                <span className="hidden lg:inline">Photo</span>
               </button>
 
               <button
@@ -620,7 +640,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 aria-label="Center camera behind vehicle"
               >
                 <Camera className="h-4 w-4 shrink-0 text-stone-300" />
-                <span className="hidden md:inline">Center</span>
+                <span className="hidden lg:inline">Center</span>
               </button>
 
               <button
@@ -638,7 +658,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 aria-label="Toggle on-screen drive pad"
               >
                 <Gamepad2 className="h-4 w-4 shrink-0" />
-                <span className="hidden md:inline">Drive Pad</span>
+                <span className="hidden lg:inline">Drive Pad</span>
               </button>
 
               <button
@@ -661,7 +681,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                     mpStatus === 'connected' ? 'text-fuchsia-300' : 'text-fuchsia-300'
                   }`}
                 />
-                <span className="hidden md:inline">
+                <span className="hidden lg:inline">
                   {mpStatus === 'connected' ? `${hud.remotePlayers.length + 1} Online` : 'Online'}
                 </span>
               </button>
@@ -694,7 +714,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                     musicTrack !== 'off' && !muted ? 'text-amber-300' : 'text-stone-400'
                   }`}
                 />
-                <span className="hidden md:inline">{activeMusic.shortLabel}</span>
+                <span className="hidden lg:inline">{activeMusic.shortLabel}</span>
               </button>
 
               <button
@@ -1095,7 +1115,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
           {dockOpen && (
             <div
-              className="pointer-events-auto max-h-[42dvh] w-full max-w-[940px] overflow-y-auto rounded-2xl border border-white/12 p-2.5 shadow-2xl sm:max-h-none sm:p-3"
+              className="pointer-events-auto max-h-[42dvh] w-full max-w-[1040px] overflow-y-auto rounded-2xl border border-white/12 p-2.5 shadow-2xl sm:max-h-none sm:p-3"
               style={{ backgroundColor: HUD_SURFACE_STRONG }}
             >
               {/* Primary Row: Dock Tabs + Focused Active Panel */}
@@ -1132,32 +1152,53 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 {/* Tab Panel Contents */}
                 <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
                   {activeTab === 'drive' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('garage')}
-                        className="flex min-h-[38px] items-center gap-2.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-left transition-colors hover:bg-white/10 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-amber-400"
-                        title="Open Garage to switch vehicle or paint"
-                      >
-                        <VehicleSilhouette
-                          type={vehicleType}
-                          color={activePaint.hex}
-                          className="h-5 w-10 shrink-0"
-                        />
-                        <span className="text-xs font-semibold text-stone-100">
-                          {activeVehicle.label}
-                        </span>
-                        <span aria-hidden="true" className="text-stone-500">
-                          ·
-                        </span>
-                        <span className="text-xs text-stone-400">Change</span>
-                      </button>
+                    <div className="flex w-full flex-col gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('garage')}
+                          className="flex min-h-[34px] items-center gap-2.5 rounded-lg border border-white/10 bg-white/5 px-3 py-1 text-left transition-colors hover:bg-white/10 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-amber-400"
+                          title="Open Garage to switch vehicle or paint"
+                        >
+                          <VehicleSilhouette
+                            type={vehicleType}
+                            color={activePaint.hex}
+                            className="h-4 w-9 shrink-0"
+                          />
+                          <span className="text-xs font-semibold text-stone-100">
+                            {activeVehicle.label}
+                          </span>
+                          <span aria-hidden="true" className="text-stone-500">
+                            ·
+                          </span>
+                          <span className="text-xs text-stone-400">Change</span>
+                        </button>
+
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-amber-400/20 bg-black/35 px-2.5 py-1.5 text-[11px] text-stone-300">
+                          <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                          <span className="font-mono-tabular whitespace-nowrap">
+                            Air <strong className="text-white">{hud.records.bestAirTime.toFixed(1)}s</strong>
+                          </span>
+                          <span aria-hidden="true" className="text-stone-600">
+                            ·
+                          </span>
+                          <span className="font-mono-tabular whitespace-nowrap">
+                            Jump <strong className="text-white">{hud.records.bestJumpDist}m</strong>
+                          </span>
+                          <span aria-hidden="true" className="text-stone-600">
+                            ·
+                          </span>
+                          <span className="font-mono-tabular whitespace-nowrap">
+                            Stars <strong className="text-amber-300">{hud.records.totalStarsLifetime}</strong>
+                          </span>
+                        </div>
+                      </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={onHonk}
-                          className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/20 whitespace-nowrap shrink-0"
+                          className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/20 whitespace-nowrap shrink-0"
                         >
                           <Megaphone className="h-3.5 w-3.5 shrink-0 text-sky-300" />
                           <span>Honk (H)</span>
@@ -1165,7 +1206,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                         <button
                           type="button"
                           onClick={onJump}
-                          className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-500 whitespace-nowrap shrink-0"
+                          className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-500 whitespace-nowrap shrink-0"
                         >
                           <ArrowUp className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} />
                           <span>Jump (Shift)</span>
@@ -1173,7 +1214,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                         <button
                           type="button"
                           {...bindHold('boost')}
-                          className="flex min-h-[38px] items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-stone-950 transition-colors hover:bg-amber-300 whitespace-nowrap shrink-0"
+                          className="flex min-h-[36px] items-center gap-1.5 rounded-lg bg-amber-400 px-2.5 py-1.5 text-xs font-bold text-stone-950 transition-colors hover:bg-amber-300 whitespace-nowrap shrink-0"
                         >
                           <Zap className="h-3.5 w-3.5 shrink-0" />
                           <span>Turbo (Space)</span>
@@ -1182,29 +1223,29 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                           type="button"
                           onClick={onToggleCompanions}
                           aria-pressed={companionsEnabled}
-                          className={`flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+                          className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
                             companionsEnabled
                               ? 'border-cyan-400/45 bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30'
                               : 'border-white/15 bg-white/8 text-stone-300 hover:bg-white/15'
                           }`}
                         >
                           <Users className="h-3.5 w-3.5 shrink-0" />
-                          <span>{companionsEnabled ? 'Companions On' : 'Companions Off'}</span>
+                          <span>{companionsEnabled ? 'Friends On' : 'Friends Off'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={onReset}
-                          className="flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-stone-200 transition-colors hover:bg-white/20 whitespace-nowrap shrink-0"
+                          className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-stone-200 transition-colors hover:bg-white/20 whitespace-nowrap shrink-0"
                         >
                           <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                           <span>Reset (R)</span>
                         </button>
                       </div>
-                    </>
+                    </div>
                   )}
 
                   {activeTab === 'garage' && (
-                    <div className="flex w-full flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex w-full flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
                       <div className="grid flex-1 grid-cols-2 gap-1.5 sm:grid-cols-4">
                         {VEHICLE_OPTIONS.map((v) => {
                           const active = vehicleType === v.id;
@@ -1213,22 +1254,22 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                               key={v.id}
                               type="button"
                               onClick={() => onSelectVehicle(v.id)}
-                              className={`flex min-w-0 flex-col items-start gap-1 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                              className={`flex min-w-0 flex-col items-center gap-1 rounded-lg border px-2 py-1.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
                                 active
                                   ? 'border-amber-400 bg-amber-400/12 text-white'
                                   : 'border-white/10 bg-white/5 text-stone-200 hover:bg-white/10'
                               }`}
                             >
-                              <div className="flex w-full items-center justify-between gap-1.5">
-                                <span className="truncate text-xs font-bold">{v.shortLabel}</span>
-                                <VehicleSilhouette
-                                  type={v.id}
-                                  color={active ? activePaint.hex : '#94a3b8'}
-                                  className="h-4 w-8 shrink-0"
-                                />
-                              </div>
+                              <VehicleSilhouette
+                                type={v.id}
+                                color={active ? activePaint.hex : '#94a3b8'}
+                                className="h-4 w-9 shrink-0"
+                              />
+                              <span className="whitespace-nowrap text-[11px] font-bold leading-tight">
+                                {v.shortLabel}
+                              </span>
                               <div className="flex w-full items-center gap-1.5 text-[10px] text-stone-400">
-                                <span className="w-8 shrink-0">Spd</span>
+                                <span className="w-7 shrink-0 text-left">Spd</span>
                                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
                                   <div
                                     className="h-full bg-amber-400"
@@ -1237,7 +1278,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                                 </div>
                               </div>
                               <div className="flex w-full items-center gap-1.5 text-[10px] text-stone-400">
-                                <span className="w-8 shrink-0">Clmb</span>
+                                <span className="w-7 shrink-0 text-left">Clb</span>
                                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/10">
                                   <div
                                     className="h-full bg-emerald-400"
@@ -1250,7 +1291,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                         })}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5 sm:border-l sm:border-white/10 sm:pl-3">
+                      <div className="flex shrink-0 items-center justify-center gap-1.5 xl:justify-start xl:border-l xl:border-white/10 xl:pl-3">
                         <span className="mr-0.5 text-xs font-semibold text-stone-400 whitespace-nowrap">
                           Paint
                         </span>
@@ -1427,6 +1468,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         onClose={() => onSetMpOpen(false)}
         onConnect={onConnectMp}
         onDisconnect={onDisconnectMp}
+        onTeleportToPlayer={onTeleportToPlayer}
       />
     </div>
   );

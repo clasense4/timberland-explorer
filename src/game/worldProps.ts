@@ -10,6 +10,7 @@ import {
   getMapRamps,
   grandRoadDistance,
   groundHeightAt,
+  sampleBoostPadAt,
   surfaceHeightAt,
   trailFactorAt,
 } from './terrain';
@@ -2365,6 +2366,7 @@ export function createWorldProps(
       if (creekSignedDistance(sx, sz, mapId) < 16) continue;
       const sy = groundHeightAt(sx, sz, mapId);
       if (sy < WATER_LEVEL + 0.5 || sy > (isGrand ? 24 : 16)) continue;
+      if (sampleBoostPadAt(sx, sz, mapId)) continue;
       const blocked = obstacles.some((o) => Math.hypot(sx - o.x, sz - o.z) < o.radius + 2.5);
       if (blocked) continue;
       smashSpots.push({ x: sx, z: sz, kind: kinds[i % kinds.length] });
@@ -2372,7 +2374,9 @@ export function createWorldProps(
     }
   }
 
-  smashSpots.forEach((sp, idx) => {
+  smashSpots
+    .filter((sp) => !sampleBoostPadAt(sp.x, sp.z, mapId))
+    .forEach((sp, idx) => {
     const sy = surfaceHeightAt(sp.x, sp.z);
     const propGroup = buildSmashableMesh(sp.kind);
     propGroup.position.set(sp.x, sy, sp.z);

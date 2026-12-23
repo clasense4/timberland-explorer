@@ -13,6 +13,7 @@ import {
   getMapRamps,
   getZoneNameAt,
   groundHeightAt,
+  sampleBoostPadAt,
   sampleRampAt,
   setActiveTerrainMap,
   surfaceHeightAt,
@@ -29,6 +30,7 @@ import type {
   MultiplayerStatus,
   MusicTrackId,
   PhotoFilter,
+  PlayerRecords,
   RemotePlayerMarker,
   RemotePlayerSnapshot,
   TimeOfDay,
@@ -556,6 +558,14 @@ export class MonsterTruckGameEngine {
   private vehicleType: VehicleType = 'truck';
   private truckColor: TruckColorId = 'crimson';
   private starsCollected = 0;
+  private boostPadTimer = 0;
+  private boostPadCooldown = 0;
+  private records: PlayerRecords = MonsterTruckGameEngine.loadRecords();
+  private jumpStartX = 0;
+  private jumpStartZ = 0;
+  private wasAirborneForRecord = false;
+  private recordToast?: string;
+  private recordToastTimer = 0;
   private helperMode = false;
   private helperArrowGroup: THREE.Group;
   private helperArrowGeo1: THREE.BufferGeometry;
@@ -1491,6 +1501,82 @@ export class MonsterTruckGameEngine {
     this.emitHud();
   }
 
+  private static readonly RECORDS_KEY = 'timberland:records';
+
+  private static loadRecords(): PlayerRecords {
+    const fallback: PlayerRecords = { bestAirTime: 0, bestJumpDist: 0, totalStarsLifetime: 0 };
+    if (typeof window === 'undefined') return fallback;
+    try {
+      const raw = window.localStorage.getItem(MonsterTruckGameEngine.RECORDS_KEY);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw) as Partial<PlayerRecords>;
+      return {
+        bestAirTime:
+          typeof parsed.bestAirTime === 'number' && Number.isFinite(parsed.bestAirTime)
+            ? Math.max(0, parsed.bestAirTime)
+            : 0,
+        bestJumpDist:
+          typeof parsed.bestJumpDist === 'number' && Number.isFinite(parsed.bestJumpDist)
+            ? Math.max(0, parsed.bestJumpDist)
+            : 0,
+        totalStarsLifetime:
+          typeof parsed.totalStarsLifetime === 'number' && Number.isFinite(parsed.totalStarsLifetime)
+            ? Math.max(0, Math.floor(parsed.totalStarsLifetime))
+            : 0,
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  private saveRecords(): void {
+    try {
+      window.localStorage.setItem(MonsterTruckGameEngine.RECORDS_KEY, JSON.stringify(this.records));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private showRecordToast(msg: string): void {
+    this.recordToast = msg;
+    this.recordToastTimer = 3.2;
+    this.emitHud();
+  }
+
+  public teleportToRemotePlayer(playerId: string): boolean {
+    const rig = this.remotePlayers.get(playerId);
+    if (!rig) return false;
+    this.audio.unlock();
+    const sideX = Math.cos(rig.yaw);
+    const sideZ = -Math.sin(rig.yaw);
+    const tx = rig.x + sideX * 5.5;
+    const tz = rig.z + sideZ * 5.5;
+    const groundY = surfaceHeightAt(tx, tz, this.mapId);
+    this.pos.set(tx, groundY + 1.05, tz);
+    this.yaw = rig.yaw;
+    this.speed = 0;
+    this.velY = 0;
+    this.pitchAngle = 0;
+    this.pitchVel = 0;
+    this.rollAngle = 0;
+    this.rollVel = 0;
+    this.airborne = false;
+    this.airTime = 0;
+    this.wasAirborneForRecord = false;
+    this.peakFallVel = 0;
+    this.prevAvgGroundY = groundY;
+    this.prevFrontGroundY = groundY;
+    this.prevRearGroundY = groundY;
+    this.chassisBounceVel = 2.4;
+    this.recenterCamera();
+    if (this.cameraMode === 'hood') {
+      this.updateCamera(1);
+    }
+    this.audio.playJump(this.vehicleType);
+    this.emitHud();
+    return true;
+  }
+
   public resetTruck(): void {
     this.audio.unlock();
     const spot = this.worldProps.getRandomSafeSpot(28);
@@ -1728,8 +1814,19 @@ export class MonsterTruckGameEngine {
     const halfTrack = (this.truck.halfTrack ?? 1.62) * vehicleScale;
     const halfWheelbase = (this.truck.halfWheelbase ?? 1.78) * vehicleScale;
 
-    const maxSpeed = this.input.boost ? spec.boostMaxSpeed : spec.maxSpeed;
-    const accel = this.input.boost ? spec.boostAccel : spec.accel;
+    this.boostPadTimer = Math.max(0, this.boostPadTimer - dt);
+    this.boostPadCooldown = Math.max(0, this.boostPadCooldown - dt);
+    const boostPadOn = this.boostPadTimer > 0;
+    const maxSpeed = boostPadOn
+      ? spec.boostMaxSpeed * 1.28
+      : this.input.boost
+        ? spec.boostMaxSpeed
+        : spec.maxSpeed;
+    const accel = boostPadOn
+      ? spec.boostAccel * 1.45
+      : this.input.boost
+        ? spec.boostAccel
+        : spec.accel;
     const reverseMax = spec.reverseMax;
 
     const targetSteer = (this.input.left ? 1 : 0) - (this.input.right ? 1 : 0);
@@ -2445,13 +2542,78 @@ export class MonsterTruckGameEngine {
       }
     }
 
-    // Airborne state & touchdown impact feedback
+    // Check turbo boost pad trigger when driving over a glowing pad
+    if (this.boostPadCooldown <= 0 && groundedCount > 0) {
+      const pad = sampleBoostPadAt(this.pos.x, this.pos.z, this.mapId);
+      if (pad) {
+        this.boostPadTimer = 1.65;
+        this.boostPadCooldown = 0.85;
+        const padFx = Math.sin(pad.yaw);
+        const padFz = Math.cos(pad.yaw);
+        const truckFx = -Math.sin(this.yaw);
+        const truckFz = -Math.cos(this.yaw);
+        const dot = truckFx * padFx + truckFz * padFz;
+        if (this.speed >= -1.5 && dot > -0.25) {
+          this.speed = Math.max(this.speed, spec.boostMaxSpeed * 1.28);
+        } else if (this.speed >= -1.5) {
+          this.speed = Math.max(this.speed, spec.boostMaxSpeed * 1.22);
+        }
+        this.chassisBounceVel += 1.4;
+        this.audio.playBoostPad();
+        for (let b = 0; b < 10; b++) {
+          this.emitParticle(
+            this.pos.x + (Math.random() - 0.5) * 3.0,
+            this.pos.y + 0.35,
+            this.pos.z + (Math.random() - 0.5) * 3.0,
+            false,
+            1.6 + Math.random() * 1.4,
+            4.6,
+            0.12,
+            0.94,
+            0.98
+          );
+        }
+      }
+    }
+
+    // Airborne state, jump distance records & touchdown impact feedback
     if (groundedCount === 0) {
+      if (!this.wasAirborneForRecord) {
+        this.jumpStartX = this.pos.x;
+        this.jumpStartZ = this.pos.z;
+        this.wasAirborneForRecord = true;
+      }
       this.airTime += dt;
       if (this.velY < 0 && -this.velY > this.peakFallVel) {
         this.peakFallVel = -this.velY;
       }
     } else {
+      if (this.wasAirborneForRecord && this.airTime >= 0.35) {
+        const jumpDist = Math.hypot(this.pos.x - this.jumpStartX, this.pos.z - this.jumpStartZ);
+        let beatAir = false;
+        let beatDist = false;
+        const roundedAir = Math.round(this.airTime * 10) / 10;
+        const roundedDist = Math.round(jumpDist);
+        if (roundedAir > this.records.bestAirTime) {
+          this.records.bestAirTime = roundedAir;
+          beatAir = true;
+        }
+        if (roundedDist > this.records.bestJumpDist && roundedDist >= 5) {
+          this.records.bestJumpDist = roundedDist;
+          beatDist = true;
+        }
+        if (beatAir || beatDist) {
+          this.saveRecords();
+          if (beatAir && beatDist) {
+            this.showRecordToast(`New Best! ${roundedAir.toFixed(1)}s · ${roundedDist}m`);
+          } else if (beatAir) {
+            this.showRecordToast(`Best Air: ${roundedAir.toFixed(1)}s`);
+          } else {
+            this.showRecordToast(`Best Jump: ${roundedDist}m`);
+          }
+        }
+      }
+      this.wasAirborneForRecord = false;
       const impactVel = Math.max(maxImpactVel, this.peakFallVel);
       if (this.airborne && (impactVel > 1.8 || this.airTime > 0.22)) {
         const impact = Math.min(1.6, Math.max(impactVel, this.airTime * 6.0) * 0.13);
@@ -2701,6 +2863,8 @@ export class MonsterTruckGameEngine {
         st.collected = true;
         st.group.visible = false;
         this.starsCollected++;
+        this.records.totalStarsLifetime += 1;
+        this.saveRecords();
         this.audio.playStarChime();
         this.chassisBounceVel += 1.6;
         this.network.sendStarCollect(i);
@@ -2783,7 +2947,12 @@ export class MonsterTruckGameEngine {
 
     const isShortLandscape = this.camera.aspect > 1.75 && (this.container.clientHeight || window.innerHeight) < 520;
     const baseFov = isShortLandscape ? 68 : 62;
-    const targetFov = this.input.boost ? baseFov + 8 : baseFov + Math.min(6, Math.abs(this.speed) * 0.22);
+    const targetFov =
+      this.boostPadTimer > 0
+        ? baseFov + 11
+        : this.input.boost
+          ? baseFov + 8
+          : baseFov + Math.min(6, Math.abs(this.speed) * 0.22);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 6, dt);
       this.camera.updateProjectionMatrix();
@@ -2847,6 +3016,9 @@ export class MonsterTruckGameEngine {
       photoMode: this.photoMode,
       mapId: this.mapId,
       vehicleType: this.vehicleType,
+      boostPadActive: this.boostPadTimer > 0,
+      records: { ...this.records },
+      recordToast: this.recordToast,
     });
   }
 
@@ -2988,6 +3160,14 @@ export class MonsterTruckGameEngine {
       this.terrainRig.waterMesh.position.y = WATER_LEVEL + Math.sin(elapsed * 1.8) * 0.035;
       this.textures.waterRippleMap.offset.x = (this.textures.waterRippleMap.offset.x + dt * 0.06) % 1;
       this.textures.waterRippleMap.offset.y = (this.textures.waterRippleMap.offset.y + dt * 0.035) % 1;
+      this.terrainRig.boostTexture.offset.y = (this.terrainRig.boostTexture.offset.y - dt * 1.4) % 1;
+      if (this.recordToastTimer > 0) {
+        this.recordToastTimer = Math.max(0, this.recordToastTimer - dt);
+        if (this.recordToastTimer === 0) {
+          this.recordToast = undefined;
+          this.emitHud();
+        }
+      }
     } else {
       // Hide helper arrow during crisp Photo Mode shots
       this.helperArrowGroup.visible = false;

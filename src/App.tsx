@@ -100,6 +100,12 @@ export default function App() {
     photoMode: false,
     mapId: 'timberland',
     vehicleType: 'truck',
+    boostPadActive: false,
+    records: {
+      bestAirTime: 0,
+      bestJumpDist: 0,
+      totalStarsLifetime: 0,
+    },
   });
 
   useEffect(() => {
@@ -306,6 +312,10 @@ export default function App() {
     engineRef.current?.disconnectMultiplayer();
   }, []);
 
+  const handleTeleportToPlayer = useCallback((playerId: string) => {
+    engineRef.current?.teleportToRemotePlayer(playerId);
+  }, []);
+
   const handleToggleHelper = useCallback(() => {
     engineRef.current?.toggleHelperMode();
   }, []);
@@ -404,6 +414,7 @@ export default function App() {
         onSetMpOpen={setMpOpen}
         onConnectMp={handleConnectMp}
         onDisconnectMp={handleDisconnectMp}
+        onTeleportToPlayer={handleTeleportToPlayer}
         onSelectMap={handleSelectMap}
         onSelectVehicle={handleSelectVehicle}
         onSelectColor={handleSelectColor}

@@ -174,6 +174,20 @@ export interface RemotePlayerMarker {
   yaw: number;
 }
 
+export interface BoostPadSpec {
+  x: number;
+  z: number;
+  yaw: number;
+  width: number;
+  length: number;
+}
+
+export interface PlayerRecords {
+  bestAirTime: number;
+  bestJumpDist: number;
+  totalStarsLifetime: number;
+}
+
 export interface HudSnapshot {
   speedKmh: number;
   rpm: number;
@@ -183,6 +197,7 @@ export interface HudSnapshot {
   zoneName: string;
   inWater: boolean;
   airborne: boolean;
+  boostPadActive: boolean;
   webglLost: boolean;
   truckX: number;
   truckZ: number;
@@ -195,6 +210,8 @@ export interface HudSnapshot {
   photoMode: boolean;
   mapId: MapId;
   vehicleType: VehicleType;
+  records: PlayerRecords;
+  recordToast?: string;
 }
 
 export interface RampSpec {

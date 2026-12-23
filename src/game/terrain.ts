@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { BridgeSpec, MapId, RampSpec, ZoneLabel } from './types';
+import type { BoostPadSpec, BridgeSpec, MapId, RampSpec, ZoneLabel } from './types';
 import type { ProceduralTextureSet } from './textures';
 
 export const WORLD_RADIUS = 620;
@@ -94,23 +94,23 @@ function makeRiverBridge(
 }
 
 export const TIMBERLAND_RAMPS: RampSpec[] = [
-  { x: 22, z: -32, yaw: 0.28, width: 8.0, length: 13, height: 2.8 },
-  { x: 88, z: -96, yaw: -0.7, width: 9.0, length: 14, height: 3.4 },
-  { x: 132, z: -28, yaw: 2.3, width: 8.5, length: 14, height: 3.1 },
-  { x: -64, z: 72, yaw: 1.05, width: 8.0, length: 13, height: 2.8 },
-  { x: -165, z: -36, yaw: -0.4, width: 8.5, length: 14, height: 3.2 },
-  { x: 24, z: 156, yaw: 1.7, width: 8.5, length: 14, height: 3.0 },
-  { x: 210, z: 95, yaw: -1.1, width: 9.0, length: 15, height: 3.5 },
-  { x: -195, z: 165, yaw: 0.65, width: 8.5, length: 14, height: 3.2 },
-  { x: 45, z: -245, yaw: 2.8, width: 9.0, length: 15, height: 3.4 },
-  { x: -240, z: -140, yaw: -0.95, width: 8.5, length: 14, height: 3.1 },
+  { x: 22, z: -42, yaw: Math.PI - 0.18, width: 11.5, length: 20, height: 5.4 }, // Mega-ramp near spawn
+  { x: 88, z: -96, yaw: -0.7, width: 10.5, length: 18, height: 4.6 },
+  { x: 132, z: -28, yaw: 2.3, width: 9.5, length: 16, height: 3.8 },
+  { x: -64, z: 72, yaw: 1.05, width: 9.0, length: 15, height: 3.4 },
+  { x: -165, z: -36, yaw: -0.4, width: 9.5, length: 16, height: 3.8 },
+  { x: 24, z: 156, yaw: 1.7, width: 9.5, length: 16, height: 3.6 },
+  { x: 210, z: 95, yaw: -1.1, width: 11.0, length: 20, height: 5.2 }, // Mega-ramp east
+  { x: -195, z: 165, yaw: 0.65, width: 9.5, length: 16, height: 3.8 },
+  { x: 45, z: -245, yaw: 2.8, width: 10.5, length: 18, height: 4.5 },
+  { x: -240, z: -140, yaw: -0.95, width: 9.5, length: 16, height: 3.6 },
   // Expanded outer ring ramps
-  { x: 345, z: -210, yaw: -0.55, width: 9.2, length: 15, height: 3.6 },
-  { x: 380, z: 225, yaw: -2.25, width: 9.0, length: 15, height: 3.5 },
-  { x: -355, z: 245, yaw: 0.85, width: 9.0, length: 15, height: 3.5 },
-  { x: -395, z: -215, yaw: -1.25, width: 9.0, length: 15, height: 3.4 },
-  { x: 18, z: -430, yaw: 1.5, width: 9.5, length: 16, height: 3.8 },
-  { x: -45, z: 410, yaw: -1.5, width: 9.2, length: 15, height: 3.6 },
+  { x: 345, z: -210, yaw: -0.55, width: 10.5, length: 18, height: 4.6 },
+  { x: 380, z: 225, yaw: -2.25, width: 10.0, length: 17, height: 4.2 },
+  { x: -355, z: 245, yaw: 0.85, width: 10.0, length: 17, height: 4.2 },
+  { x: -395, z: -215, yaw: -1.25, width: 10.0, length: 17, height: 4.1 },
+  { x: 18, z: -430, yaw: 1.5, width: 12.0, length: 22, height: 5.8 }, // Ridge Mega-ramp
+  { x: -45, z: 410, yaw: -1.5, width: 10.5, length: 18, height: 4.6 },
 ];
 
 export const TIMBERLAND_BRIDGES: BridgeSpec[] = [
@@ -135,23 +135,23 @@ export const TIMBERLAND_ZONE_LABELS: ZoneLabel[] = [
 ];
 
 export const CANYON_RAMPS: RampSpec[] = [
-  { x: 18, z: -28, yaw: 0.12, width: 9.0, length: 14, height: 3.2 },
-  { x: 76, z: 48, yaw: 1.15, width: 9.5, length: 15, height: 3.6 },
-  { x: -72, z: -58, yaw: -0.6, width: 9.0, length: 14, height: 3.3 },
-  { x: 152, z: -98, yaw: 2.05, width: 9.5, length: 16, height: 3.8 },
-  { x: -145, z: 96, yaw: 0.42, width: 9.0, length: 15, height: 3.4 },
-  { x: 12, z: 172, yaw: -1.4, width: 9.5, length: 15, height: 3.6 },
-  { x: -205, z: -165, yaw: 0.85, width: 9.0, length: 15, height: 3.4 },
-  { x: 218, z: 128, yaw: -2.15, width: 9.5, length: 16, height: 3.9 },
-  { x: -38, z: -212, yaw: 1.65, width: 9.5, length: 15, height: 3.7 },
-  { x: 190, z: -215, yaw: -0.5, width: 9.0, length: 15, height: 3.5 },
+  { x: 14, z: -40, yaw: Math.PI - 0.12, width: 11.8, length: 21, height: 5.6 }, // Mega-ramp near spawn
+  { x: 76, z: 48, yaw: 1.15, width: 10.5, length: 18, height: 4.5 },
+  { x: -72, z: -58, yaw: -0.6, width: 9.5, length: 16, height: 3.8 },
+  { x: 152, z: -98, yaw: 2.05, width: 11.5, length: 20, height: 5.4 }, // Dune Bowl Mega-ramp
+  { x: -145, z: 96, yaw: 0.42, width: 9.5, length: 16, height: 3.8 },
+  { x: 12, z: 172, yaw: -1.4, width: 10.5, length: 18, height: 4.4 },
+  { x: -205, z: -165, yaw: 0.85, width: 9.5, length: 16, height: 3.9 },
+  { x: 218, z: 128, yaw: -2.15, width: 10.5, length: 18, height: 4.6 },
+  { x: -38, z: -212, yaw: 1.65, width: 10.0, length: 17, height: 4.2 },
+  { x: 190, z: -215, yaw: -0.5, width: 9.5, length: 16, height: 3.9 },
   // Expanded outer desert jumps
-  { x: 365, z: -180, yaw: -0.75, width: 9.5, length: 16, height: 4.0 },
-  { x: 345, z: 280, yaw: 2.4, width: 9.5, length: 16, height: 3.9 },
-  { x: -375, z: 220, yaw: 0.55, width: 9.5, length: 16, height: 3.8 },
-  { x: -360, z: -285, yaw: -1.1, width: 9.5, length: 16, height: 3.9 },
-  { x: -15, z: -425, yaw: 0.05, width: 10.0, length: 16, height: 4.1 },
-  { x: 45, z: 410, yaw: 3.1, width: 9.8, length: 16, height: 4.0 },
+  { x: 365, z: -180, yaw: -0.75, width: 11.0, length: 19, height: 4.8 },
+  { x: 345, z: 280, yaw: 2.4, width: 10.5, length: 18, height: 4.6 },
+  { x: -375, z: 220, yaw: 0.55, width: 10.0, length: 17, height: 4.4 },
+  { x: -360, z: -285, yaw: -1.1, width: 10.5, length: 18, height: 4.5 },
+  { x: -15, z: -425, yaw: 0.05, width: 12.2, length: 22, height: 6.0 }, // Basin Mega-ramp
+  { x: 45, z: 410, yaw: 3.1, width: 11.0, length: 19, height: 4.8 },
 ];
 
 export const CANYON_BRIDGES: BridgeSpec[] = [
@@ -176,22 +176,22 @@ export const CANYON_ZONE_LABELS: ZoneLabel[] = [
 ];
 
 export const CITY_RAMPS: RampSpec[] = [
-  // Central boulevard launch right ahead of spawn
-  { x: 0, z: -56, yaw: Math.PI, width: 9.5, length: 14, height: 3.1 },
+  // Central boulevard Mega-Ramp straight ahead of spawn
+  { x: 0, z: -56, yaw: Math.PI, width: 12.0, length: 20, height: 5.2 },
   // Avenue stunt lines across Downtown, Midtown, Uptown & Park
-  { x: 120, z: -60, yaw: Math.PI, width: 9.5, length: 15, height: 3.4 },
-  { x: -120, z: 60, yaw: 0, width: 9.5, length: 15, height: 3.4 },
-  { x: 60, z: -120, yaw: Math.PI / 2, width: 9.2, length: 14, height: 3.2 },
-  { x: 185, z: 0, yaw: -Math.PI / 2, width: 9.5, length: 15, height: 3.5 },
-  { x: -215, z: -135, yaw: 0.55, width: 9.5, length: 15, height: 3.6 },
-  { x: -265, z: -195, yaw: -0.95, width: 9.0, length: 14, height: 3.2 },
-  { x: 240, z: -240, yaw: Math.PI, width: 10.0, length: 16, height: 3.9 },
-  { x: -120, z: -310, yaw: 0, width: 9.5, length: 15, height: 3.6 },
-  { x: 360, z: -60, yaw: 0, width: 9.5, length: 15, height: 3.7 },
-  { x: -360, z: 0, yaw: Math.PI, width: 9.5, length: 15, height: 3.5 },
-  { x: 120, z: 360, yaw: Math.PI / 2, width: 10.0, length: 16, height: 3.8 },
-  { x: -120, z: 360, yaw: -Math.PI / 2, width: 9.5, length: 15, height: 3.6 },
-  { x: 0, z: -395, yaw: Math.PI / 2, width: 10.0, length: 16, height: 3.9 },
+  { x: 120, z: -60, yaw: Math.PI, width: 10.5, length: 18, height: 4.5 },
+  { x: -120, z: 60, yaw: 0, width: 10.5, length: 18, height: 4.5 },
+  { x: 60, z: -120, yaw: Math.PI / 2, width: 9.8, length: 16, height: 3.8 },
+  { x: 185, z: 0, yaw: -Math.PI / 2, width: 10.5, length: 18, height: 4.4 },
+  { x: -215, z: -135, yaw: 0.55, width: 10.5, length: 18, height: 4.4 },
+  { x: -265, z: -195, yaw: -0.95, width: 9.5, length: 15, height: 3.6 },
+  { x: 240, z: -240, yaw: Math.PI, width: 12.0, length: 21, height: 5.6 }, // Uptown Mega-ramp
+  { x: -120, z: -310, yaw: 0, width: 10.5, length: 18, height: 4.4 },
+  { x: 360, z: -60, yaw: 0, width: 10.5, length: 18, height: 4.5 },
+  { x: -360, z: 0, yaw: Math.PI, width: 10.0, length: 17, height: 4.1 },
+  { x: 120, z: 360, yaw: Math.PI / 2, width: 11.5, length: 20, height: 5.2 }, // South Quay Mega-ramp
+  { x: -120, z: 360, yaw: -Math.PI / 2, width: 10.5, length: 18, height: 4.4 },
+  { x: 0, z: -395, yaw: Math.PI / 2, width: 12.0, length: 22, height: 5.8 }, // Beltway Mega-ramp
 ];
 
 export const CITY_BRIDGES: BridgeSpec[] = [
@@ -217,29 +217,29 @@ export const CITY_ZONE_LABELS: ZoneLabel[] = [
 ];
 
 export const GRAND_RAMPS: RampSpec[] = [
-  // Central Crossroads launches into all 4 biomes
-  { x: 0, z: -64, yaw: Math.PI, width: 10.0, length: 15, height: 3.3 },
-  { x: -72, z: 0, yaw: -Math.PI / 2, width: 9.5, length: 15, height: 3.2 },
-  { x: 72, z: 0, yaw: Math.PI / 2, width: 9.5, length: 15, height: 3.2 },
+  // Central Crossroads Mega-ramp launches into all 4 biomes
+  { x: 0, z: -64, yaw: Math.PI, width: 12.2, length: 22, height: 5.6 },
+  { x: -72, z: 0, yaw: -Math.PI / 2, width: 10.5, length: 18, height: 4.4 },
+  { x: 72, z: 0, yaw: Math.PI / 2, width: 10.5, length: 18, height: 4.4 },
   // Northwest: Timberland Woods
-  { x: -240, z: -180, yaw: -0.65, width: 9.5, length: 15, height: 3.6 },
-  { x: -460, z: -140, yaw: 0.4, width: 9.5, length: 15, height: 3.7 },
-  { x: -660, z: -320, yaw: 0, width: 10.0, length: 16, height: 3.9 },
-  { x: -340, z: -480, yaw: Math.PI / 2, width: 9.5, length: 15, height: 3.6 },
+  { x: -240, z: -180, yaw: -0.65, width: 10.5, length: 18, height: 4.5 },
+  { x: -460, z: -140, yaw: 0.4, width: 10.0, length: 17, height: 4.2 },
+  { x: -660, z: -320, yaw: 0, width: 12.0, length: 22, height: 5.8 }, // Woods Mega-ramp
+  { x: -340, z: -480, yaw: Math.PI / 2, width: 10.0, length: 17, height: 4.2 },
   // Northeast: Red Rock Desert
-  { x: 240, z: -175, yaw: 0.72, width: 10.0, length: 16, height: 3.8 },
-  { x: 460, z: -160, yaw: -0.45, width: 10.0, length: 16, height: 4.0 },
-  { x: 660, z: -310, yaw: Math.PI, width: 10.0, length: 16, height: 4.1 },
-  { x: 340, z: -480, yaw: -Math.PI / 2, width: 9.8, length: 16, height: 3.9 },
+  { x: 240, z: -175, yaw: 0.72, width: 10.5, length: 18, height: 4.6 },
+  { x: 460, z: -160, yaw: -0.45, width: 10.5, length: 18, height: 4.6 },
+  { x: 660, z: -310, yaw: Math.PI, width: 12.2, length: 22, height: 6.0 }, // Desert Mega-ramp
+  { x: 340, z: -480, yaw: -Math.PI / 2, width: 10.5, length: 18, height: 4.5 },
   // Southwest: Metro City
-  { x: -280, z: 320, yaw: Math.PI / 2, width: 9.5, length: 15, height: 3.5 },
-  { x: -420, z: 480, yaw: -Math.PI / 2, width: 10.0, length: 16, height: 3.8 },
-  { x: -660, z: 360, yaw: 0, width: 9.5, length: 15, height: 3.6 },
+  { x: -280, z: 320, yaw: Math.PI / 2, width: 10.0, length: 17, height: 4.2 },
+  { x: -420, z: 480, yaw: -Math.PI / 2, width: 11.8, length: 21, height: 5.5 }, // City Mega-ramp
+  { x: -660, z: 360, yaw: 0, width: 10.0, length: 17, height: 4.2 },
   // Southeast: Frost Glacier
-  { x: 240, z: 310, yaw: 0.55, width: 9.8, length: 15, height: 3.7 },
-  { x: 660, z: 320, yaw: Math.PI, width: 10.0, length: 16, height: 4.0 },
-  { x: 380, z: 480, yaw: Math.PI / 2, width: 10.0, length: 16, height: 3.9 },
-  { x: 780, z: 180, yaw: 0.15, width: 9.5, length: 15, height: 3.6 },
+  { x: 240, z: 310, yaw: 0.55, width: 10.5, length: 18, height: 4.5 },
+  { x: 660, z: 320, yaw: Math.PI, width: 12.2, length: 22, height: 5.8 }, // Glacier Mega-ramp
+  { x: 380, z: 480, yaw: Math.PI / 2, width: 10.5, length: 18, height: 4.6 },
+  { x: 780, z: 180, yaw: 0.15, width: 10.0, length: 17, height: 4.2 },
 ];
 
 export const GRAND_BRIDGES: BridgeSpec[] = [
@@ -264,20 +264,20 @@ export const GRAND_ZONE_LABELS: ZoneLabel[] = [
 ];
 
 export const ICE_RAMPS: RampSpec[] = [
-  { x: 0, z: -48, yaw: Math.PI, width: 9.5, length: 15, height: 3.3 },
-  { x: 108, z: -26, yaw: 0.55, width: 9.5, length: 15, height: 3.6 },
-  { x: -118, z: -42, yaw: -0.65, width: 9.5, length: 15, height: 3.5 },
-  { x: 165, z: 225, yaw: 1.55, width: 10.0, length: 16, height: 3.8 },
-  { x: -165, z: 215, yaw: -1.35, width: 9.8, length: 15, height: 3.6 },
-  { x: 245, z: -165, yaw: -0.9, width: 9.8, length: 16, height: 3.9 },
-  { x: -255, z: -175, yaw: 0.85, width: 9.5, length: 15, height: 3.7 },
-  { x: 0, z: -255, yaw: Math.PI / 2, width: 10.0, length: 16, height: 3.9 },
-  { x: 355, z: 185, yaw: -0.35, width: 10.0, length: 16, height: 4.0 },
-  { x: -355, z: 195, yaw: 0.35, width: 10.0, length: 16, height: 3.8 },
-  { x: 280, z: -320, yaw: 2.3, width: 9.8, length: 16, height: 3.8 },
-  { x: -290, z: -315, yaw: -2.2, width: 9.8, length: 16, height: 3.8 },
-  { x: 95, z: 365, yaw: 1.5, width: 10.0, length: 16, height: 3.9 },
-  { x: -110, z: 360, yaw: -1.5, width: 9.8, length: 15, height: 3.7 },
+  { x: 0, z: -50, yaw: Math.PI, width: 12.0, length: 21, height: 5.5 }, // Mega-ramp ahead of spawn
+  { x: 108, z: -26, yaw: 0.55, width: 10.5, length: 18, height: 4.5 },
+  { x: -118, z: -42, yaw: -0.65, width: 10.5, length: 18, height: 4.4 },
+  { x: 165, z: 225, yaw: 1.55, width: 11.8, length: 21, height: 5.4 }, // Aurora Mega-ramp
+  { x: -165, z: 215, yaw: -1.35, width: 10.5, length: 18, height: 4.4 },
+  { x: 245, z: -165, yaw: -0.9, width: 10.5, length: 18, height: 4.6 },
+  { x: -255, z: -175, yaw: 0.85, width: 10.0, length: 17, height: 4.2 },
+  { x: 0, z: -255, yaw: Math.PI / 2, width: 11.8, length: 21, height: 5.6 }, // Icefield Mega-ramp
+  { x: 355, z: 185, yaw: -0.35, width: 10.5, length: 18, height: 4.6 },
+  { x: -355, z: 195, yaw: 0.35, width: 10.5, length: 18, height: 4.4 },
+  { x: 280, z: -320, yaw: 2.3, width: 10.0, length: 17, height: 4.3 },
+  { x: -290, z: -315, yaw: -2.2, width: 10.0, length: 17, height: 4.3 },
+  { x: 95, z: 365, yaw: 1.5, width: 10.5, length: 18, height: 4.6 },
+  { x: -110, z: 360, yaw: -1.5, width: 10.5, length: 18, height: 4.4 },
 ];
 
 export const ICE_BRIDGES: BridgeSpec[] = [
@@ -316,6 +316,91 @@ export function getMapRamps(mapId: MapId = activeMapId): RampSpec[] {
   if (mapId === 'canyon') return CANYON_RAMPS;
   if (mapId === 'city') return CITY_RAMPS;
   return TIMBERLAND_RAMPS;
+}
+
+function makeBoostPadForRamp(ramp: RampSpec, gap = 14): BoostPadSpec {
+  const dist = ramp.length * 0.5 + gap;
+  return {
+    x: ramp.x - Math.sin(ramp.yaw) * dist,
+    z: ramp.z - Math.cos(ramp.yaw) * dist,
+    yaw: ramp.yaw,
+    width: Math.min(9.5, ramp.width * 0.82),
+    length: 14,
+  };
+}
+
+export function getMapBoostPads(mapId: MapId = activeMapId): BoostPadSpec[] {
+  const ramps = getMapRamps(mapId);
+  if (mapId === 'grand') {
+    return [
+      makeBoostPadForRamp(ramps[0], 14),
+      makeBoostPadForRamp(ramps[5], 15),
+      makeBoostPadForRamp(ramps[9], 15),
+      makeBoostPadForRamp(ramps[12], 15),
+      makeBoostPadForRamp(ramps[15], 15),
+      { x: 0, z: -18, yaw: Math.PI, width: 8.5, length: 13 },
+    ];
+  }
+  if (mapId === 'city') {
+    return [
+      makeBoostPadForRamp(ramps[0], 13),
+      makeBoostPadForRamp(ramps[7], 14),
+      makeBoostPadForRamp(ramps[11], 14),
+      makeBoostPadForRamp(ramps[13], 14),
+      { x: -120, z: 0, yaw: 0, width: 8.5, length: 14 },
+      { x: 120, z: 0, yaw: Math.PI, width: 8.5, length: 14 },
+    ];
+  }
+  if (mapId === 'ice') {
+    return [
+      makeBoostPadForRamp(ramps[0], 13),
+      makeBoostPadForRamp(ramps[3], 14),
+      makeBoostPadForRamp(ramps[7], 14),
+      makeBoostPadForRamp(ramps[1], 12),
+      { x: 0, z: -14, yaw: Math.PI, width: 8.5, length: 13 },
+      { x: -245, z: -40, yaw: Math.PI, width: 8.5, length: 14 },
+    ];
+  }
+  if (mapId === 'canyon') {
+    return [
+      makeBoostPadForRamp(ramps[0], 12),
+      makeBoostPadForRamp(ramps[3], 14),
+      makeBoostPadForRamp(ramps[14], 15),
+      makeBoostPadForRamp(ramps[10], 13),
+      { x: 0, z: -8, yaw: Math.PI - 0.12, width: 8.5, length: 13 },
+      { x: -140, z: 20, yaw: 0.42, width: 8.5, length: 14 },
+    ];
+  }
+  // Timberland Valley
+  return [
+    makeBoostPadForRamp(ramps[0], 12),
+    makeBoostPadForRamp(ramps[6], 14),
+    makeBoostPadForRamp(ramps[14], 15),
+    makeBoostPadForRamp(ramps[1], 13),
+    { x: 0, z: -14, yaw: Math.PI, width: 8.5, length: 13 },
+    { x: -90, z: -30, yaw: -0.4, width: 8.5, length: 13 },
+  ];
+}
+
+export function sampleBoostPadAt(
+  x: number,
+  z: number,
+  mapId: MapId = activeMapId
+): BoostPadSpec | null {
+  const pads = getMapBoostPads(mapId);
+  for (let i = 0; i < pads.length; i++) {
+    const pad = pads[i];
+    const dx = x - pad.x;
+    const dz = z - pad.z;
+    const sinY = Math.sin(pad.yaw);
+    const cosY = Math.cos(pad.yaw);
+    const localX = dx * cosY - dz * sinY;
+    const localZ = dx * sinY + dz * cosY;
+    if (Math.abs(localX) <= pad.width * 0.52 && Math.abs(localZ) <= pad.length * 0.52) {
+      return pad;
+    }
+  }
+  return null;
 }
 
 export function getMapBridges(mapId: MapId = activeMapId): BridgeSpec[] {
@@ -978,6 +1063,7 @@ export function createTerrainAndWater(
 ): {
   group: THREE.Group;
   waterMesh: THREE.Mesh;
+  boostTexture: THREE.CanvasTexture;
   dispose: () => void;
 } {
   const group = new THREE.Group();
@@ -1384,9 +1470,111 @@ export function createTerrainAndWater(
     group.add(bGroup);
   });
 
+  // Glowing animated turbo boost pads with scrolling forward chevrons
+  const boostCanvas = document.createElement('canvas');
+  boostCanvas.width = 128;
+  boostCanvas.height = 256;
+  const bCtx = boostCanvas.getContext('2d');
+  if (bCtx) {
+    bCtx.fillStyle = '#061a20';
+    bCtx.fillRect(0, 0, 128, 256);
+    // Subtle dark lane center gradient
+    const laneGrad = bCtx.createLinearGradient(0, 0, 128, 0);
+    laneGrad.addColorStop(0, 'rgba(34, 211, 238, 0.35)');
+    laneGrad.addColorStop(0.18, 'rgba(6, 26, 32, 0.0)');
+    laneGrad.addColorStop(0.82, 'rgba(6, 26, 32, 0.0)');
+    laneGrad.addColorStop(1, 'rgba(34, 211, 238, 0.35)');
+    bCtx.fillStyle = laneGrad;
+    bCtx.fillRect(0, 0, 128, 256);
+    // Side neon strips
+    bCtx.fillStyle = '#22d3ee';
+    bCtx.fillRect(0, 0, 8, 256);
+    bCtx.fillRect(120, 0, 8, 256);
+    // 2 bold tall V-chevrons pointing toward top of canvas (maps to local +Z forward launch direction)
+    [68, 196].forEach((cy, idx) => {
+      bCtx.strokeStyle = idx === 0 ? '#34d399' : '#fbbf24';
+      bCtx.lineWidth = 18;
+      bCtx.lineCap = 'round';
+      bCtx.lineJoin = 'round';
+      bCtx.beginPath();
+      bCtx.moveTo(20, cy + 44);
+      bCtx.lineTo(64, cy - 42);
+      bCtx.lineTo(108, cy + 44);
+      bCtx.stroke();
+
+      bCtx.strokeStyle = idx === 0 ? '#d1fae5' : '#fef3c7';
+      bCtx.lineWidth = 6;
+      bCtx.beginPath();
+      bCtx.moveTo(20, cy + 44);
+      bCtx.lineTo(64, cy - 42);
+      bCtx.lineTo(108, cy + 44);
+      bCtx.stroke();
+    });
+  }
+  const boostTexture = new THREE.CanvasTexture(boostCanvas);
+  boostTexture.colorSpace = THREE.SRGBColorSpace;
+  boostTexture.wrapS = THREE.ClampToEdgeWrapping;
+  boostTexture.wrapT = THREE.RepeatWrapping;
+  boostTexture.repeat.set(1, 1);
+
+  const boostMat = new THREE.MeshBasicMaterial({
+    map: boostTexture,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const boostFrameMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    toneMapped: false,
+  });
+
+  const boostPads = getMapBoostPads(mapId);
+  boostPads.forEach((pad) => {
+    const sinY = Math.sin(pad.yaw);
+    const cosY = Math.cos(pad.yaw);
+    // Conformed chevron strip geometry positioned directly in world space so all 4 corners hug slopes
+    const stripGeo = new THREE.PlaneGeometry(pad.width, pad.length, 4, 8);
+    stripGeo.rotateX(-Math.PI / 2);
+    stripGeo.rotateY(Math.PI);
+    const sPos = stripGeo.attributes.position;
+    for (let i = 0; i < sPos.count; i++) {
+      const lx = sPos.getX(i);
+      const lz = sPos.getZ(i);
+      const wx = pad.x + lx * cosY + lz * sinY;
+      const wz = pad.z - lx * sinY + lz * cosY;
+      const wy = groundHeightAt(wx, wz, mapId) + 0.14;
+      sPos.setXYZ(i, wx, wy, wz);
+    }
+    stripGeo.computeVertexNormals();
+    rampGeos.push(stripGeo);
+    const strip = new THREE.Mesh(stripGeo, boostMat);
+    group.add(strip);
+
+    // Conformed glowing side curb rails hugging exact terrain height
+    [-pad.width * 0.5, pad.width * 0.5].forEach((sideX) => {
+      const railGeo = new THREE.BoxGeometry(0.32, 0.22, pad.length, 1, 1, 8);
+      const rPos = railGeo.attributes.position;
+      for (let i = 0; i < rPos.count; i++) {
+        const lx = rPos.getX(i) + sideX;
+        const ly = rPos.getY(i);
+        const lz = rPos.getZ(i);
+        const wx = pad.x + lx * cosY + lz * sinY;
+        const wz = pad.z - lx * sinY + lz * cosY;
+        const wy = groundHeightAt(wx, wz, mapId) + 0.16 + ly;
+        rPos.setXYZ(i, wx, wy, wz);
+      }
+      railGeo.computeVertexNormals();
+      rampGeos.push(railGeo);
+      const rail = new THREE.Mesh(railGeo, boostFrameMat);
+      group.add(rail);
+    });
+  });
+
   return {
     group,
     waterMesh,
+    boostTexture,
     dispose: () => {
       geo.dispose();
       terrainMat.dispose();
@@ -1395,6 +1583,9 @@ export function createTerrainAndWater(
       woodMat.dispose();
       braceMat.dispose();
       stripeMat.dispose();
+      boostTexture.dispose();
+      boostMat.dispose();
+      boostFrameMat.dispose();
       rampGeos.forEach((g) => g.dispose());
     },
   };

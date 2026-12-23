@@ -869,6 +869,57 @@ export class ProceduralAudio {
     src.start(now);
   }
 
+  public playBoostPad(): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+
+    // Bright upward dual-oscillator turbo sweep
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc2.type = 'triangle';
+    osc1.frequency.setValueAtTime(220, now);
+    osc1.frequency.exponentialRampToValueAtTime(880, now + 0.34);
+    osc2.frequency.setValueAtTime(330, now);
+    osc2.frequency.exponentialRampToValueAtTime(1320, now + 0.34);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(900, now);
+    filter.frequency.exponentialRampToValueAtTime(4200, now + 0.25);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.22, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 0.45);
+    osc2.stop(now + 0.45);
+
+    // Crisp sparkle chime at peak
+    const chime = this.ctx.createOscillator();
+    const chimeGain = this.ctx.createGain();
+    chime.type = 'sine';
+    chime.frequency.setValueAtTime(1046.5, now + 0.08);
+    chime.frequency.exponentialRampToValueAtTime(1567.98, now + 0.28);
+    chimeGain.gain.setValueAtTime(0.001, now + 0.08);
+    chimeGain.gain.linearRampToValueAtTime(0.14, now + 0.11);
+    chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    chime.connect(chimeGain);
+    chimeGain.connect(this.sfxGain);
+    chime.start(now + 0.08);
+    chime.stop(now + 0.45);
+  }
+
   public dispose(): void {
     if (this.musicTimer !== null) {
       window.clearInterval(this.musicTimer);
