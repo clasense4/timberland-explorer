@@ -1,4 +1,4 @@
-import type { MusicTrackId, VehicleType } from './types';
+import type { EmoteId, MusicTrackId, VehicleType } from './types';
 
 export class ProceduralAudio {
   private ctx: AudioContext | null = null;
@@ -918,6 +918,53 @@ export class ProceduralAudio {
     chimeGain.connect(this.sfxGain);
     chime.start(now + 0.08);
     chime.stop(now + 0.45);
+  }
+
+  public playEmote(emote: EmoteId): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notesByEmote: Record<EmoteId, number[]> = {
+      wave: [523.25, 659.25, 783.99],
+      laugh: [620, 740, 620, 820],
+      heart: [440, 554.37, 659.25, 880],
+      star: [587.33, 880, 1174.66],
+    };
+    const notes = notesByEmote[emote];
+    notes.forEach((freq, i) => {
+      if (!this.ctx || !this.sfxGain) return;
+      const t = now + i * 0.065;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = emote === 'laugh' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.14, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
+  }
+
+  public playBallBounce(intensity = 0.6): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const vol = Math.min(0.28, 0.08 + intensity * 0.16);
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(140 + intensity * 60, now);
+    osc.frequency.exponentialRampToValueAtTime(58, now + 0.16);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.2);
   }
 
   public dispose(): void {

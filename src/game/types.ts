@@ -15,6 +15,35 @@ export const TRUCK_COLORS: TruckColorOption[] = [
   { id: 'sunburst', label: 'Sunburst Gold', hex: '#eab308', accentHex: '#f97316' },
 ];
 
+export type RoofTopperId = 'none' | 'crown' | 'flag' | 'siren';
+
+export interface RoofTopperOption {
+  id: RoofTopperId;
+  label: string;
+}
+
+export const ROOF_TOPPERS: RoofTopperOption[] = [
+  { id: 'none', label: 'None' },
+  { id: 'crown', label: 'Crown' },
+  { id: 'flag', label: 'Flag' },
+  { id: 'siren', label: 'Siren' },
+];
+
+export type EmoteId = 'wave' | 'laugh' | 'heart' | 'star';
+
+export interface EmoteOption {
+  id: EmoteId;
+  emoji: string;
+  label: string;
+}
+
+export const EMOTE_OPTIONS: EmoteOption[] = [
+  { id: 'wave', emoji: '👋', label: 'Wave' },
+  { id: 'laugh', emoji: '😂', label: 'Laugh' },
+  { id: 'heart', emoji: '❤️', label: 'Heart' },
+  { id: 'star', emoji: '⭐', label: 'Star' },
+];
+
 export type MapId = 'timberland' | 'canyon' | 'city' | 'ice' | 'grand';
 
 export interface MapOption {
@@ -154,6 +183,7 @@ export interface RemotePlayerSnapshot {
   mapId: MapId;
   vehicleType: VehicleType;
   colorId: TruckColorId;
+  topperId?: RoofTopperId;
   x: number;
   y: number;
   z: number;

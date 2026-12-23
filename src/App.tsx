@@ -10,12 +10,14 @@ import {
 } from './game/network';
 import type {
   CameraMode,
+  EmoteId,
   HudSnapshot,
   InputState,
   MapId,
   MultiplayerStatus,
   MusicTrackId,
   PhotoFilter,
+  RoofTopperId,
   TimeOfDay,
   TruckColorId,
   VehicleType,
@@ -28,6 +30,12 @@ export default function App() {
   const [mapId, setMapId] = useState<MapId>('timberland');
   const [vehicleType, setVehicleType] = useState<VehicleType>('truck');
   const [truckColor, setTruckColor] = useState<TruckColorId>('crimson');
+  const [roofTopper, setRoofTopper] = useState<RoofTopperId>(() => {
+    if (typeof window === 'undefined') return 'none';
+    const raw = window.localStorage.getItem('timberland:roofTopper');
+    if (raw === 'crown' || raw === 'flag' || raw === 'siren' || raw === 'none') return raw;
+    return 'none';
+  });
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('morning');
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [muted, setMuted] = useState(false);
@@ -126,6 +134,7 @@ export default function App() {
     engine.setMusicVolume(musicVolume);
     engine.setSfxVolume(sfxVolume);
     engine.setCompanionsEnabled(companionsEnabled);
+    engine.setRoofTopper(roofTopper);
     engine.audio.setMusicTrack(musicTrack);
     engine.audio.setMuted(muted);
     engine.setMultiplayerCallback((status, message) => {
@@ -225,6 +234,20 @@ export default function App() {
   const handleSelectColor = useCallback((color: TruckColorId) => {
     setTruckColor(color);
     engineRef.current?.setTruckColor(color);
+  }, []);
+
+  const handleSelectTopper = useCallback((topper: RoofTopperId) => {
+    setRoofTopper(topper);
+    engineRef.current?.setRoofTopper(topper);
+    try {
+      window.localStorage.setItem('timberland:roofTopper', topper);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleEmote = useCallback((emote: EmoteId) => {
+    engineRef.current?.triggerEmote(emote);
   }, []);
 
   const handleSelectTime = useCallback((time: TimeOfDay) => {
@@ -396,6 +419,7 @@ export default function App() {
         mapId={mapId}
         vehicleType={vehicleType}
         truckColor={truckColor}
+        roofTopper={roofTopper}
         timeOfDay={timeOfDay}
         cameraMode={cameraMode}
         muted={muted}
@@ -418,6 +442,8 @@ export default function App() {
         onSelectMap={handleSelectMap}
         onSelectVehicle={handleSelectVehicle}
         onSelectColor={handleSelectColor}
+        onSelectTopper={handleSelectTopper}
+        onEmote={handleEmote}
         onSelectTimeOfDay={handleSelectTime}
         onSelectCamera={handleSelectCamera}
         onRecenterCamera={handleRecenterCamera}

@@ -8,6 +8,8 @@ export interface Env {
 type MapId = 'timberland' | 'canyon' | 'city' | 'ice' | 'grand';
 type VehicleType = 'truck' | 'buggy' | 'crawler' | 'rally';
 type TruckColorId = 'crimson' | 'tangerine' | 'emerald' | 'cobalt' | 'sunburst';
+type RoofTopperId = 'none' | 'crown' | 'flag' | 'siren';
+type EmoteId = 'wave' | 'laugh' | 'heart' | 'star';
 
 interface PlayerRecord {
   id: string;
@@ -15,6 +17,7 @@ interface PlayerRecord {
   mapId: MapId;
   vehicleType: VehicleType;
   colorId: TruckColorId;
+  topperId: RoofTopperId;
   x: number;
   y: number;
   z: number;
@@ -38,6 +41,8 @@ const VALID_COLORS = new Set<TruckColorId>([
   'cobalt',
   'sunburst',
 ]);
+const VALID_TOPPERS = new Set<RoofTopperId>(['none', 'crown', 'flag', 'siren']);
+const VALID_EMOTES = new Set<EmoteId>(['wave', 'laugh', 'heart', 'star']);
 
 const MAX_PLAYERS_PER_ROOM = 12;
 const MAX_PAYLOAD_BYTES = 2048;
@@ -118,6 +123,7 @@ export class GameRoom extends DurableObject<Env> {
       mapId: this.roomMapId,
       vehicleType: 'truck',
       colorId: 'crimson',
+      topperId: 'none',
       x: 0,
       y: 1.5,
       z: 8,
@@ -167,6 +173,7 @@ export class GameRoom extends DurableObject<Env> {
       mapId: p.mapId,
       vehicleType: p.vehicleType,
       colorId: p.colorId,
+      topperId: p.topperId ?? 'none',
       x: p.x,
       y: p.y,
       z: p.z,
@@ -232,6 +239,9 @@ export class GameRoom extends DurableObject<Env> {
       }
       if (VALID_COLORS.has(data.colorId as TruckColorId)) {
         player.colorId = data.colorId as TruckColorId;
+      }
+      if (VALID_TOPPERS.has(data.topperId as RoofTopperId)) {
+        player.topperId = data.topperId as RoofTopperId;
       }
       if (VALID_MAPS.has(data.mapId as MapId)) {
         // First active player sets the initial room map
@@ -304,6 +314,9 @@ export class GameRoom extends DurableObject<Env> {
       if (VALID_COLORS.has(data.colorId as TruckColorId)) {
         player.colorId = data.colorId as TruckColorId;
       }
+      if (VALID_TOPPERS.has(data.topperId as RoofTopperId)) {
+        player.topperId = data.topperId as RoofTopperId;
+      }
       if (typeof data.name === 'string') {
         player.name = sanitizeName(data.name);
       }
@@ -315,6 +328,7 @@ export class GameRoom extends DurableObject<Env> {
           name: player.name,
           vehicleType: player.vehicleType,
           colorId: player.colorId,
+          topperId: player.topperId ?? 'none',
         },
         player.id
       );
@@ -323,6 +337,13 @@ export class GameRoom extends DurableObject<Env> {
 
     if (type === 'horn') {
       this.broadcast({ type: 'player:horn', playerId: player.id }, player.id);
+      return;
+    }
+
+    if (type === 'emote') {
+      const emote = data.emote as EmoteId;
+      if (!VALID_EMOTES.has(emote)) return;
+      this.broadcast({ type: 'player:emote', playerId: player.id, emote }, player.id);
       return;
     }
 

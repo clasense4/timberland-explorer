@@ -22,8 +22,15 @@ import {
 import { createProceduralTextures } from './textures';
 import { createMonsterTruck } from './truck';
 import { MultiplayerClient } from './network';
+import {
+  buildRoofTopper,
+  createEmoteBubble,
+  createSoccerBallTexture,
+  type RoofTopperRig,
+} from './toppers';
 import type {
   CameraMode,
+  EmoteId,
   HudSnapshot,
   InputState,
   MapId,
@@ -33,6 +40,7 @@ import type {
   PlayerRecords,
   RemotePlayerMarker,
   RemotePlayerSnapshot,
+  RoofTopperId,
   TimeOfDay,
   TruckColorId,
   VehicleType,
@@ -40,11 +48,45 @@ import type {
 import { createNpcTrafficRig } from './npcVehicles';
 import { createWorldProps } from './worldProps';
 
+const TOPPER_ANCHORS: Record<VehicleType, { y: number; z: number; scale: number }> = {
+  truck: { y: 3.24, z: 0.25, scale: 1.0 },
+  buggy: { y: 2.33, z: 0.36, scale: 0.85 },
+  crawler: { y: 3.44, z: 0.65, scale: 1.0 },
+  rally: { y: 2.02, z: 0.50, scale: 0.78 },
+};
+
+const EXHAUST_ANCHORS: Record<VehicleType, { x: number; y: number; z: number }> = {
+  truck: { x: 0.66, y: 1.54, z: 2.38 },
+  buggy: { x: 0.42, y: 1.48, z: 2.12 },
+  crawler: { x: 0.58, y: 1.42, z: 2.48 },
+  rally: { x: 0.56, y: 0.84, z: 2.40 },
+};
+
+interface ActiveEmote {
+  sprite: THREE.Sprite;
+  texture: THREE.CanvasTexture;
+  mat: THREE.SpriteMaterial;
+  target: THREE.Object3D;
+  baseY: number;
+  life: number;
+  maxLife: number;
+}
+
+interface SkidMarkItem {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  active: boolean;
+  life: number;
+  maxLife: number;
+}
+
 interface RemotePlayerRig {
   id: string;
   name: string;
   vehicleType: VehicleType;
   colorId: TruckColorId;
+  topperId: RoofTopperId;
+  topperRig: RoofTopperRig | null;
   vehicle: ReturnType<typeof createMonsterTruck>;
   labelSprite: THREE.Sprite;
   labelCanvas: HTMLCanvasElement;
@@ -557,6 +599,30 @@ export class MonsterTruckGameEngine {
   private mapId: MapId = 'timberland';
   private vehicleType: VehicleType = 'truck';
   private truckColor: TruckColorId = 'crimson';
+  private roofTopper: RoofTopperId = 'none';
+  private localTopperRig: RoofTopperRig | null = null;
+  private exhaustGroup: THREE.Group;
+  private exhaustOuterGeo: THREE.BufferGeometry;
+  private exhaustInnerGeo: THREE.BufferGeometry;
+  private exhaustOuterMat: THREE.MeshBasicMaterial;
+  private exhaustInnerMat: THREE.MeshBasicMaterial;
+  private exhaustCones: THREE.Object3D[] = [];
+  private skidGeo: THREE.PlaneGeometry;
+  private skidMarks: SkidMarkItem[] = [];
+  private skidCursor = 0;
+  private skidTimer = 0;
+  private activeEmotes: ActiveEmote[] = [];
+  private ballMesh: THREE.Mesh;
+  private ballShadow: THREE.Mesh;
+  private ballShadowGeo: THREE.CircleGeometry;
+  private ballShadowMat: THREE.MeshBasicMaterial;
+  private ballGeo: THREE.SphereGeometry;
+  private ballTex: THREE.CanvasTexture;
+  private ballMat: THREE.MeshStandardMaterial;
+  private ballRadius = 2.15;
+  private ballPos = new THREE.Vector3(-10.5, 2.5, -2.0);
+  private ballVel = new THREE.Vector3(0, 0, 0);
+  private ballSoundCooldown = 0;
   private starsCollected = 0;
   private boostPadTimer = 0;
   private boostPadCooldown = 0;
@@ -716,6 +782,87 @@ export class MonsterTruckGameEngine {
     this.truck.root.position.copy(this.pos);
     this.scene.add(this.truck.root);
 
+    // Exhaust turbo flame cones attached to chassisGroup rear
+    this.exhaustGroup = new THREE.Group();
+    this.exhaustOuterGeo = new THREE.ConeGeometry(0.28, 1.35, 10);
+    this.exhaustOuterGeo.rotateX(Math.PI / 2);
+    this.exhaustOuterGeo.translate(0, 0, 0.68);
+    this.exhaustInnerGeo = new THREE.ConeGeometry(0.15, 0.92, 8);
+    this.exhaustInnerGeo.rotateX(Math.PI / 2);
+    this.exhaustInnerGeo.translate(0, 0, 0.44);
+    this.exhaustOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xff6b00,
+      transparent: true,
+      opacity: 0.92,
+      toneMapped: false,
+      depthWrite: false,
+    });
+    this.exhaustInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.96,
+      toneMapped: false,
+      depthWrite: false,
+    });
+    [-1, 1].forEach(() => {
+      const pair = new THREE.Group();
+      const outer = new THREE.Mesh(this.exhaustOuterGeo, this.exhaustOuterMat);
+      const inner = new THREE.Mesh(this.exhaustInnerGeo, this.exhaustInnerMat);
+      pair.add(outer);
+      pair.add(inner);
+      pair.visible = false;
+      this.exhaustGroup.add(pair);
+      this.exhaustCones.push(pair);
+    });
+    this.attachExhaustFlames();
+    this.attachLocalTopper();
+
+    // Giant bouncy soccer ball stunt toy near spawn
+    this.ballTex = createSoccerBallTexture();
+    this.ballGeo = new THREE.SphereGeometry(this.ballRadius, 24, 18);
+    this.ballMat = new THREE.MeshStandardMaterial({
+      map: this.ballTex,
+      roughness: 0.42,
+      metalness: 0.04,
+    });
+    this.ballMesh = new THREE.Mesh(this.ballGeo, this.ballMat);
+    this.ballMesh.castShadow = true;
+    this.ballMesh.receiveShadow = true;
+    this.ballShadowGeo = new THREE.CircleGeometry(this.ballRadius * 0.92, 20);
+    this.ballShadowGeo.rotateX(-Math.PI / 2);
+    this.ballShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x0f172a,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    this.ballShadow = new THREE.Mesh(this.ballShadowGeo, this.ballShadowMat);
+    this.resetSoccerBall();
+    this.scene.add(this.ballMesh);
+    this.scene.add(this.ballShadow);
+
+    // Tire skid / drift mark ring buffer
+    this.skidGeo = new THREE.PlaneGeometry(0.56, 1.05);
+    this.skidGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 140; i++) {
+      const sMat = new THREE.MeshBasicMaterial({
+        color: 0x1e293b,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      const sMesh = new THREE.Mesh(this.skidGeo, sMat);
+      sMesh.visible = false;
+      this.scene.add(sMesh);
+      this.skidMarks.push({ mesh: sMesh, mat: sMat, active: false, life: 0, maxLife: 10.0 });
+    }
+
     this.worldProps = createWorldProps(this.textures, this.mapId);
     this.scene.add(this.worldProps.group);
 
@@ -761,25 +908,36 @@ export class MonsterTruckGameEngine {
         rig.targetSpeed = st.speed;
         rig.targetSteer = st.steer;
       },
-      onPlayerCustomize: ({ playerId, name, vehicleType, colorId }) => {
+      onPlayerCustomize: ({ playerId, name, vehicleType, colorId, topperId }) => {
         const rig = this.remotePlayers.get(playerId);
         if (!rig) return;
         if (name !== rig.name) {
           rig.name = name;
           this.drawRemoteNameTag(rig);
         }
+        const nextTopper = topperId ?? rig.topperId;
         if (vehicleType !== rig.vehicleType) {
+          rig.topperRig?.dispose();
+          rig.topperRig = null;
           this.scene.remove(rig.vehicle.root);
           rig.vehicle.dispose();
           rig.vehicleType = vehicleType;
           rig.colorId = colorId;
+          rig.topperId = nextTopper;
           rig.vehicle = this.buildVehicle(vehicleType, colorId);
           rig.vehicle.root.position.set(rig.x, rig.y + rig.hopOffset, rig.z);
           rig.vehicle.root.add(rig.labelSprite);
           this.scene.add(rig.vehicle.root);
-        } else if (colorId !== rig.colorId) {
-          rig.colorId = colorId;
-          rig.vehicle.setPaintColor(colorId);
+          this.attachTopperToRig(rig);
+        } else {
+          if (colorId !== rig.colorId) {
+            rig.colorId = colorId;
+            rig.vehicle.setPaintColor(colorId);
+          }
+          if (nextTopper !== rig.topperId) {
+            rig.topperId = nextTopper;
+            this.attachTopperToRig(rig);
+          }
         }
         this.emitHud();
       },
@@ -790,6 +948,15 @@ export class MonsterTruckGameEngine {
         const dist = Math.hypot(rig.x - this.pos.x, rig.z - this.pos.z);
         if (dist < 140) {
           this.audio.playFriendBeep(true);
+        }
+      },
+      onPlayerEmote: (playerId, emote) => {
+        const rig = this.remotePlayers.get(playerId);
+        if (!rig) return;
+        this.spawnEmoteAbove(rig.vehicle.root, emote, VEHICLE_SPECS[rig.vehicleType].roofHeight + 2.6);
+        const dist = Math.hypot(rig.x - this.pos.x, rig.z - this.pos.z);
+        if (dist < 160) {
+          this.audio.playEmote(emote);
         }
       },
       onMapChange: (nextMap) => {
@@ -1077,15 +1244,111 @@ export class MonsterTruckGameEngine {
     return rig;
   }
 
+  private attachExhaustFlames(): void {
+    const ex = EXHAUST_ANCHORS[this.vehicleType];
+    this.truck.chassisGroup.add(this.exhaustGroup);
+    this.exhaustCones[0].position.set(-ex.x, ex.y, ex.z);
+    this.exhaustCones[1].position.set(ex.x, ex.y, ex.z);
+  }
+
+  private attachLocalTopper(): void {
+    if (this.localTopperRig) {
+      this.localTopperRig.group.parent?.remove(this.localTopperRig.group);
+      this.localTopperRig.dispose();
+      this.localTopperRig = null;
+    }
+    if (this.roofTopper === 'none') return;
+    const anchor = TOPPER_ANCHORS[this.vehicleType];
+    const rig = buildRoofTopper(this.roofTopper);
+    rig.group.position.set(0, anchor.y, anchor.z);
+    rig.group.scale.setScalar(anchor.scale);
+    this.truck.chassisGroup.add(rig.group);
+    this.localTopperRig = rig;
+  }
+
+  private attachTopperToRig(remote: RemotePlayerRig): void {
+    if (remote.topperRig) {
+      remote.topperRig.group.parent?.remove(remote.topperRig.group);
+      remote.topperRig.dispose();
+      remote.topperRig = null;
+    }
+    if (remote.topperId === 'none') return;
+    const anchor = TOPPER_ANCHORS[remote.vehicleType];
+    const rig = buildRoofTopper(remote.topperId);
+    rig.group.position.set(0, anchor.y, anchor.z);
+    rig.group.scale.setScalar(anchor.scale);
+    remote.vehicle.chassisGroup.add(rig.group);
+    remote.topperRig = rig;
+  }
+
+  public setRoofTopper(topper: RoofTopperId): void {
+    this.roofTopper = topper;
+    this.attachLocalTopper();
+    this.chassisBounceVel = Math.max(this.chassisBounceVel, 1.4);
+    this.network.sendCustomize(this.vehicleType, this.truckColor, undefined, this.roofTopper);
+  }
+
+  private resetSoccerBall(): void {
+    const bx = -10.5;
+    const bz = -2.0;
+    const by = surfaceHeightAt(bx, bz, this.mapId) + this.ballRadius;
+    this.ballPos.set(bx, by, bz);
+    this.ballVel.set(0, 0, 0);
+    this.ballMesh.position.copy(this.ballPos);
+    this.ballMesh.rotation.set(0, 0, 0);
+  }
+
+  private clearSkidMarks(): void {
+    for (let i = 0; i < this.skidMarks.length; i++) {
+      this.skidMarks[i].active = false;
+      this.skidMarks[i].mesh.visible = false;
+    }
+  }
+
+  private emitSkidMark(x: number, y: number, z: number, yaw: number): void {
+    const sk = this.skidMarks[this.skidCursor];
+    this.skidCursor = (this.skidCursor + 1) % this.skidMarks.length;
+    sk.active = true;
+    sk.life = 0;
+    sk.maxLife = 9.5;
+    sk.mesh.visible = true;
+    sk.mesh.position.set(x, y + 0.09, z);
+    sk.mesh.rotation.set(0, yaw, 0);
+    sk.mat.color.setHex(this.mapId === 'ice' ? 0x475569 : 0x18181b);
+    sk.mat.opacity = 0.52;
+  }
+
+  private spawnEmoteAbove(target: THREE.Object3D, emote: EmoteId, baseY: number): void {
+    const { sprite, texture, mat } = createEmoteBubble(emote);
+    sprite.position.set(0, baseY, 0);
+    target.add(sprite);
+    this.activeEmotes.push({ sprite, texture, mat, target, baseY, life: 0, maxLife: 2.5 });
+  }
+
+  public triggerEmote(emote: EmoteId): void {
+    this.audio.playEmote(emote);
+    const spec = VEHICLE_SPECS[this.vehicleType];
+    this.spawnEmoteAbove(this.truck.root, emote, spec.roofHeight / spec.scale + 1.85);
+    this.chassisBounceVel += 1.2;
+    this.network.sendEmote(emote);
+  }
+
   public setTruckColor(colorId: TruckColorId): void {
     this.truckColor = colorId;
     this.truck.setPaintColor(colorId);
-    this.network.sendCustomize(this.vehicleType, this.truckColor);
+    this.network.sendCustomize(this.vehicleType, this.truckColor, undefined, this.roofTopper);
   }
 
   public setVehicleType(type: VehicleType): void {
     if (type === this.vehicleType) return;
     this.vehicleType = type;
+
+    if (this.localTopperRig) {
+      this.localTopperRig.group.parent?.remove(this.localTopperRig.group);
+      this.localTopperRig.dispose();
+      this.localTopperRig = null;
+    }
+    this.exhaustGroup.parent?.remove(this.exhaustGroup);
 
     this.scene.remove(this.truck.root);
     this.truck.dispose();
@@ -1095,6 +1358,8 @@ export class MonsterTruckGameEngine {
     this.truck.root.rotation.order = 'YXZ';
     this.truck.root.rotation.set(this.pitchAngle, this.yaw, this.rollAngle);
     this.scene.add(this.truck.root);
+    this.attachExhaustFlames();
+    this.attachLocalTopper();
 
     // Subtle hop so the vehicle swap feels tactile
     this.chassisBounceVel = 2.2;
@@ -1102,7 +1367,7 @@ export class MonsterTruckGameEngine {
       this.recenterCamera();
       this.updateCamera(1);
     }
-    this.network.sendCustomize(this.vehicleType, this.truckColor);
+    this.network.sendCustomize(this.vehicleType, this.truckColor, undefined, this.roofTopper);
     this.emitHud();
   }
 
@@ -1163,6 +1428,8 @@ export class MonsterTruckGameEngine {
     this.celebrating = false;
     this.celebrationTriggered = false;
     this.fireworkShowTimer = 0;
+    this.clearSkidMarks();
+    this.resetSoccerBall();
     this.recenterCamera();
     this.emitHud();
   }
@@ -1222,6 +1489,7 @@ export class MonsterTruckGameEngine {
       mapId: this.mapId,
       vehicleType: this.vehicleType,
       colorId: this.truckColor,
+      topperId: this.roofTopper,
     });
   }
 
@@ -1297,6 +1565,8 @@ export class MonsterTruckGameEngine {
       name: snap.name,
       vehicleType: snap.vehicleType,
       colorId: snap.colorId,
+      topperId: snap.topperId ?? 'none',
+      topperRig: null,
       vehicle,
       labelSprite,
       labelCanvas,
@@ -1323,12 +1593,15 @@ export class MonsterTruckGameEngine {
     };
 
     this.drawRemoteNameTag(rig);
+    this.attachTopperToRig(rig);
     this.remotePlayers.set(snap.id, rig);
   }
 
   private removeRemotePlayer(playerId: string): void {
     const rig = this.remotePlayers.get(playerId);
     if (!rig) return;
+    rig.topperRig?.dispose();
+    rig.topperRig = null;
     this.scene.remove(rig.vehicle.root);
     rig.vehicle.dispose();
     rig.labelTexture.dispose();
@@ -1610,6 +1883,8 @@ export class MonsterTruckGameEngine {
     this.celebrating = false;
     this.celebrationTriggered = false;
     this.fireworkShowTimer = 0;
+    this.clearSkidMarks();
+    this.resetSoccerBall();
     this.recenterCamera();
 
     // Randomize all star locations on reset too
@@ -2746,31 +3021,32 @@ export class MonsterTruckGameEngine {
     if (inWater && !this.wasInWater) {
       this.audio.playSplash(Math.min(1.35, 0.7 + absSpeed * 0.04));
       this.chassisBounceVel -= Math.min(3.5, 1.2 + absSpeed * 0.12);
-      this.spawnWaterRipple(this.pos.x, this.pos.z, 6.2);
-      this.spawnWaterRipple(this.pos.x + fx * 1.1, this.pos.z + fz * 1.1, 4.4);
-      for (let s = 0; s < 18; s++) {
-        const angle = (s / 18) * Math.PI * 2;
+      this.spawnWaterRipple(this.pos.x, this.pos.z, 7.6);
+      this.spawnWaterRipple(this.pos.x + fx * 1.4, this.pos.z + fz * 1.4, 5.4);
+      this.spawnWaterRipple(this.pos.x - fx * 1.4, this.pos.z - fz * 1.4, 6.2);
+      for (let s = 0; s < 28; s++) {
+        const angle = (s / 28) * Math.PI * 2;
         this.emitParticle(
-          this.pos.x + Math.cos(angle) * 1.4,
-          WATER_LEVEL + 0.1,
-          this.pos.z + Math.sin(angle) * 1.4,
+          this.pos.x + Math.cos(angle) * 1.6,
+          WATER_LEVEL + 0.15,
+          this.pos.z + Math.sin(angle) * 1.6,
           true,
-          2.2 + Math.random() * 1.8,
-          6.2
+          3.0 + Math.random() * 2.4,
+          7.8
         );
       }
     }
     this.wasInWater = inWater;
 
     this.waterRippleTimer += dt;
-    if (inWater && absSpeed > 1.2 && this.waterRippleTimer > 0.15) {
+    if (inWater && absSpeed > 1.2 && this.waterRippleTimer > 0.12) {
       this.waterRippleTimer = 0;
-      this.spawnWaterRipple(this.pos.x, this.pos.z, 3.8 + Math.min(2.2, absSpeed * 0.1));
+      this.spawnWaterRipple(this.pos.x, this.pos.z, 4.8 + Math.min(2.8, absSpeed * 0.12));
       this.chassisBounceVel += Math.sin(this.clock.elapsedTime * 9) * 0.35;
     }
 
     this.particleEmitTimer += dt;
-    if (groundedCount > 0 && absSpeed > (inWater ? 1.2 : 3.5) && this.particleEmitTimer > (inWater ? 0.036 : 0.045)) {
+    if (groundedCount > 0 && absSpeed > (inWater ? 1.0 : 3.5) && this.particleEmitTimer > (inWater ? 0.026 : 0.045)) {
       this.particleEmitTimer = 0;
       const rearDist = 1.8 * vehicleScale;
       const sideDist = 1.5 * vehicleScale;
@@ -2778,16 +3054,38 @@ export class MonsterTruckGameEngine {
       const rearLz = this.pos.z - fz * rearDist - rz * sideDist;
       const rearRx = this.pos.x - fx * rearDist + rx * sideDist;
       const rearRz = this.pos.z - fz * rearDist + rz * sideDist;
-      this.emitParticle(rearLx, this.pos.y + 0.18, rearLz, inWater, inWater ? 1.1 : 0, inWater ? 3.8 : 2.2);
-      this.emitParticle(rearRx, this.pos.y + 0.18, rearRz, inWater, inWater ? 1.1 : 0, inWater ? 3.8 : 2.2);
+      this.emitParticle(rearLx, this.pos.y + 0.18, rearLz, inWater, inWater ? 1.8 : 0, inWater ? 5.2 : 2.2);
+      this.emitParticle(rearRx, this.pos.y + 0.18, rearRz, inWater, inWater ? 1.8 : 0, inWater ? 5.2 : 2.2);
       if (inWater) {
         const frontLx = this.pos.x + fx * rearDist - rx * sideDist;
         const frontLz = this.pos.z + fz * rearDist - rz * sideDist;
         const frontRx = this.pos.x + fx * rearDist + rx * sideDist;
         const frontRz = this.pos.z + fz * rearDist + rz * sideDist;
-        this.emitParticle(frontLx, WATER_LEVEL + 0.12, frontLz, true, 1.5, 4.4);
-        this.emitParticle(frontRx, WATER_LEVEL + 0.12, frontRz, true, 1.5, 4.4);
+        this.emitParticle(frontLx, WATER_LEVEL + 0.16, frontLz, true, 2.2, 6.2);
+        this.emitParticle(frontRx, WATER_LEVEL + 0.16, frontRz, true, 2.2, 6.2);
+        this.emitParticle(rearLx - rx * 0.4, WATER_LEVEL + 0.2, rearLz - rz * 0.4, true, 2.4, 5.8);
+        this.emitParticle(rearRx + rx * 0.4, WATER_LEVEL + 0.2, rearRz + rz * 0.4, true, 2.4, 5.8);
       }
+    }
+
+    // Tire skid / drift marks when turning hard, braking, or turbo-boosting on dry ground
+    const isDriftingOrBraking =
+      groundedCount >= 2 &&
+      !inWater &&
+      ((this.input.backward && this.speed > 5.5) ||
+        ((this.input.left || this.input.right) && absSpeed > 13.5) ||
+        (this.boostPadTimer > 0 && absSpeed > 10));
+    this.skidTimer += dt;
+    if (isDriftingOrBraking && this.skidTimer >= 0.042) {
+      this.skidTimer = 0;
+      const rearDist = 1.75 * vehicleScale;
+      const sideDist = 1.48 * vehicleScale;
+      const lx = this.pos.x - fx * rearDist - rx * sideDist;
+      const lz = this.pos.z - fz * rearDist - rz * sideDist;
+      const rrX = this.pos.x - fx * rearDist + rx * sideDist;
+      const rrZ = this.pos.z - fz * rearDist + rz * sideDist;
+      this.emitSkidMark(lx, surfaceHeightAt(lx, lz, this.mapId), lz, this.yaw);
+      this.emitSkidMark(rrX, surfaceHeightAt(rrX, rrZ, this.mapId), rrZ, this.yaw);
     }
 
     // Smashable Props (crates, hay bales, traffic cones)
@@ -3161,6 +3459,158 @@ export class MonsterTruckGameEngine {
       this.textures.waterRippleMap.offset.x = (this.textures.waterRippleMap.offset.x + dt * 0.06) % 1;
       this.textures.waterRippleMap.offset.y = (this.textures.waterRippleMap.offset.y + dt * 0.035) % 1;
       this.terrainRig.boostTexture.offset.y = (this.terrainRig.boostTexture.offset.y - dt * 1.4) % 1;
+
+      // Animate local & remote roof toppers
+      this.localTopperRig?.update(elapsed, this.speed);
+      this.remotePlayers.forEach((rig) => rig.topperRig?.update(elapsed, rig.speed));
+
+      // Animate turbo exhaust flames & fiery ember sparks
+      const showFlames = this.boostPadTimer > 0 || (this.input.boost && (this.input.forward || Math.abs(this.speed) > 1.5));
+      for (let i = 0; i < this.exhaustCones.length; i++) {
+        const cone = this.exhaustCones[i];
+        cone.visible = showFlames;
+        if (showFlames) {
+          const boostMul = this.boostPadTimer > 0 ? 1.48 : 1.05;
+          const flicker = 0.8 + Math.sin(elapsed * 42 + i * 2.1) * 0.28 + Math.random() * 0.16;
+          cone.scale.set(boostMul * 0.92, boostMul * 0.92, boostMul * flicker);
+        }
+      }
+      if (showFlames && Math.random() < 0.65) {
+        const ex = EXHAUST_ANCHORS[this.vehicleType];
+        const sc = VEHICLE_SPECS[this.vehicleType].scale;
+        const sinY = Math.sin(this.yaw);
+        const cosY = Math.cos(this.yaw);
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const exX = this.pos.x + sinY * (ex.z * sc) + cosY * (side * ex.x * sc);
+        const exZ = this.pos.z + cosY * (ex.z * sc) - sinY * (side * ex.x * sc);
+        this.emitParticle(
+          exX,
+          this.pos.y + ex.y * sc,
+          exZ,
+          false,
+          0.4,
+          1.4,
+          1.0,
+          this.boostPadTimer > 0 ? 0.88 : 0.45,
+          this.boostPadTimer > 0 ? 0.25 : 0.08
+        );
+      }
+
+      // Fade skid marks smoothly
+      for (let i = 0; i < this.skidMarks.length; i++) {
+        const sk = this.skidMarks[i];
+        if (!sk.active) continue;
+        sk.life += dt;
+        if (sk.life >= sk.maxLife) {
+          sk.active = false;
+          sk.mesh.visible = false;
+        } else {
+          sk.mat.opacity = 0.52 * (1 - sk.life / sk.maxLife);
+        }
+      }
+
+      // Giant bouncy soccer ball physics & truck bump interaction
+      this.ballSoundCooldown = Math.max(0, this.ballSoundCooldown - dt);
+      const bdx = this.ballPos.x - this.pos.x;
+      const bdz = this.ballPos.z - this.pos.z;
+      const minBallD = this.ballRadius + 2.15 * VEHICLE_SPECS[this.vehicleType].scale;
+      const bDistSq = bdx * bdx + bdz * bdz;
+      if (bDistSq < minBallD * minBallD && bDistSq > 0.0001 && Math.abs(this.ballPos.y - (this.pos.y + 1.4)) < this.ballRadius + 2.0) {
+        const d = Math.sqrt(bDistSq);
+        const nx = bdx / d;
+        const nz = bdz / d;
+        const overlap = minBallD - d;
+        this.ballPos.x += nx * overlap;
+        this.ballPos.z += nz * overlap;
+        const kick = Math.max(7.5, Math.abs(this.speed) * 1.45);
+        this.ballVel.x = nx * kick;
+        this.ballVel.z = nz * kick;
+        this.ballVel.y = Math.max(this.ballVel.y, 3.6 + Math.min(8.5, Math.abs(this.speed) * 0.28));
+        this.chassisBounceVel += 0.85;
+        if (this.ballSoundCooldown <= 0) {
+          this.ballSoundCooldown = 0.22;
+          this.audio.playBallBounce(Math.min(1, kick / 26));
+        }
+      }
+      // Ball slope rolling, gravity, bounce & soft drag
+      const hC = surfaceHeightAt(this.ballPos.x, this.ballPos.z, this.mapId);
+      const hX = surfaceHeightAt(this.ballPos.x + 1.2, this.ballPos.z, this.mapId);
+      const hZ = surfaceHeightAt(this.ballPos.x, this.ballPos.z + 1.2, this.mapId);
+      const ballOnGround = this.ballPos.y <= hC + this.ballRadius + 0.16;
+      if (ballOnGround) {
+        this.ballVel.x += ((hC - hX) / 1.2) * 14.0 * dt;
+        this.ballVel.z += ((hC - hZ) / 1.2) * 14.0 * dt;
+        this.ballVel.x *= Math.exp(-0.95 * dt);
+        this.ballVel.z *= Math.exp(-0.95 * dt);
+      } else {
+        this.ballVel.y -= 19.6 * dt;
+      }
+      this.ballPos.addScaledVector(this.ballVel, dt);
+      const groundAtBall = surfaceHeightAt(this.ballPos.x, this.ballPos.z, this.mapId);
+      if (this.ballPos.y < groundAtBall + this.ballRadius) {
+        this.ballPos.y = groundAtBall + this.ballRadius;
+        if (this.ballVel.y < -2.2) {
+          if (this.ballSoundCooldown <= 0) {
+            this.ballSoundCooldown = 0.2;
+            this.audio.playBallBounce(Math.min(1, -this.ballVel.y / 14));
+          }
+          this.ballVel.y = -this.ballVel.y * 0.6;
+        } else {
+          this.ballVel.y = 0;
+        }
+      }
+      // Keep soccer ball inside map bounds
+      const bBounds = getMapBounds(this.mapId);
+      if (bBounds.shape === 'rect') {
+        if (Math.abs(this.ballPos.x) > bBounds.halfX - 4) {
+          this.ballPos.x = Math.sign(this.ballPos.x) * (bBounds.halfX - 4);
+          this.ballVel.x *= -0.65;
+        }
+        if (Math.abs(this.ballPos.z) > bBounds.halfZ - 4) {
+          this.ballPos.z = Math.sign(this.ballPos.z) * (bBounds.halfZ - 4);
+          this.ballVel.z *= -0.65;
+        }
+      } else {
+        const bR = Math.hypot(this.ballPos.x, this.ballPos.z);
+        if (bR > bBounds.radius - 4) {
+          this.ballPos.x = (this.ballPos.x / bR) * (bBounds.radius - 4);
+          this.ballPos.z = (this.ballPos.z / bR) * (bBounds.radius - 4);
+          const nx = this.ballPos.x / (bBounds.radius - 4);
+          const nz = this.ballPos.z / (bBounds.radius - 4);
+          const dot = this.ballVel.x * nx + this.ballVel.z * nz;
+          if (dot > 0) {
+            this.ballVel.x -= 1.65 * dot * nx;
+            this.ballVel.z -= 1.65 * dot * nz;
+          }
+        }
+      }
+      this.ballMesh.position.copy(this.ballPos);
+      this.ballMesh.rotation.z -= (this.ballVel.x / this.ballRadius) * dt;
+      this.ballMesh.rotation.x += (this.ballVel.z / this.ballRadius) * dt;
+      const ballAir = Math.max(0, this.ballPos.y - (groundAtBall + this.ballRadius));
+      this.ballShadow.position.set(this.ballPos.x, groundAtBall + 0.08, this.ballPos.z);
+      const bsScale = Math.max(0.45, 1 - ballAir * 0.08);
+      this.ballShadow.scale.set(bsScale, 1, bsScale);
+      this.ballShadowMat.opacity = Math.max(0.08, 0.36 - ballAir * 0.05);
+
+      // Update floating emote bubbles
+      for (let i = this.activeEmotes.length - 1; i >= 0; i--) {
+        const em = this.activeEmotes[i];
+        em.life += dt;
+        if (em.life >= em.maxLife) {
+          em.sprite.parent?.remove(em.sprite);
+          em.texture.dispose();
+          em.mat.dispose();
+          this.activeEmotes.splice(i, 1);
+        } else {
+          const p = em.life / em.maxLife;
+          const pop = p < 0.14 ? 0.4 + (p / 0.14) * 0.78 : p < 0.24 ? 1.18 - ((p - 0.14) / 0.1) * 0.18 : 1.0;
+          em.sprite.scale.set(2.8 * pop, 2.8 * pop, 1);
+          em.sprite.position.y = em.baseY + p * 2.15;
+          em.mat.opacity = p > 0.72 ? Math.max(0, 1 - (p - 0.72) / 0.28) : 1.0;
+        }
+      }
+
       if (this.recordToastTimer > 0) {
         this.recordToastTimer = Math.max(0, this.recordToastTimer - dt);
         if (this.recordToastTimer === 0) {
@@ -3221,6 +3671,23 @@ export class MonsterTruckGameEngine {
     this.helperArrowGeo2.dispose();
     this.helperArrowMat.dispose();
     this.helperArrowOutlineMat.dispose();
+    this.localTopperRig?.dispose();
+    this.exhaustOuterGeo.dispose();
+    this.exhaustInnerGeo.dispose();
+    this.exhaustOuterMat.dispose();
+    this.exhaustInnerMat.dispose();
+    this.skidGeo.dispose();
+    this.skidMarks.forEach((s) => s.mat.dispose());
+    this.activeEmotes.forEach((em) => {
+      em.sprite.parent?.remove(em.sprite);
+      em.texture.dispose();
+      em.mat.dispose();
+    });
+    this.ballGeo.dispose();
+    this.ballTex.dispose();
+    this.ballMat.dispose();
+    this.ballShadowGeo.dispose();
+    this.ballShadowMat.dispose();
     this.envRT.dispose();
     this.renderer.dispose();
 

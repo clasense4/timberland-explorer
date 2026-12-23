@@ -1,7 +1,9 @@
 import type {
+  EmoteId,
   MapId,
   MultiplayerStatus,
   RemotePlayerSnapshot,
+  RoofTopperId,
   TruckColorId,
   VehicleType,
 } from './types';
@@ -48,8 +50,10 @@ export interface MultiplayerCallbacks {
     name: string;
     vehicleType: VehicleType;
     colorId: TruckColorId;
+    topperId?: RoofTopperId;
   }) => void;
   onPlayerHorn: (playerId: string) => void;
+  onPlayerEmote?: (playerId: string, emote: EmoteId) => void;
   onMapChange: (mapId: MapId, byPlayerId: string) => void;
   onStarCollect: (starIndex: number, byPlayerId: string) => void;
 }
@@ -61,6 +65,7 @@ export interface JoinConfig {
   mapId: MapId;
   vehicleType: VehicleType;
   colorId: TruckColorId;
+  topperId?: RoofTopperId;
 }
 
 export const DEFAULT_MULTIPLAYER_URL = 'wss://timberland-multiplayer.clasense4.workers.dev/ws';
@@ -168,6 +173,7 @@ export class MultiplayerClient {
         mapId: this.config.mapId,
         vehicleType: this.config.vehicleType,
         colorId: this.config.colorId,
+        topperId: this.config.topperId ?? 'none',
       });
       this.startPingLoop();
     };
@@ -284,9 +290,15 @@ export class MultiplayerClient {
         name: sanitizeNickname(String(msg.name ?? 'Explorer')),
         vehicleType: msg.vehicleType as VehicleType,
         colorId: msg.colorId as TruckColorId,
+        topperId: typeof msg.topperId === 'string' ? (msg.topperId as RoofTopperId) : undefined,
       });
     } else if (type === 'player:horn' && typeof msg.playerId === 'string') {
       this.callbacks.onPlayerHorn(msg.playerId);
+    } else if (type === 'player:emote' && typeof msg.playerId === 'string' && typeof msg.emote === 'string') {
+      const e = msg.emote;
+      if (e === 'wave' || e === 'laugh' || e === 'heart' || e === 'star') {
+        this.callbacks.onPlayerEmote?.(msg.playerId, e);
+      }
     } else if (type === 'map:change' && typeof msg.mapId === 'string') {
       this.callbacks.onMapChange(msg.mapId as MapId, String(msg.byPlayerId ?? ''));
     } else if (type === 'star:collect' && typeof msg.starIndex === 'number') {
@@ -330,11 +342,17 @@ export class MultiplayerClient {
     });
   }
 
-  public sendCustomize(vehicleType: VehicleType, colorId: TruckColorId, name?: string): void {
+  public sendCustomize(
+    vehicleType: VehicleType,
+    colorId: TruckColorId,
+    name?: string,
+    topperId?: RoofTopperId
+  ): void {
     if (this.config) {
       this.config.vehicleType = vehicleType;
       this.config.colorId = colorId;
       if (name !== undefined) this.config.name = sanitizeNickname(name);
+      if (topperId !== undefined) this.config.topperId = topperId;
     }
     if (this.status !== 'connected') return;
     this.sendJson({
@@ -342,12 +360,18 @@ export class MultiplayerClient {
       vehicleType,
       colorId,
       name: this.config?.name,
+      topperId: this.config?.topperId ?? 'none',
     });
   }
 
   public sendHorn(): void {
     if (this.status !== 'connected') return;
     this.sendJson({ type: 'horn' });
+  }
+
+  public sendEmote(emote: EmoteId): void {
+    if (this.status !== 'connected') return;
+    this.sendJson({ type: 'emote', emote });
   }
 
   public sendMap(mapId: MapId): void {

@@ -26,17 +26,21 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  EMOTE_OPTIONS,
   MAP_OPTIONS,
   MUSIC_TRACKS,
+  ROOF_TOPPERS,
   TRUCK_COLORS,
   VEHICLE_OPTIONS,
   type CameraMode,
+  type EmoteId,
   type HudSnapshot,
   type InputState,
   type MapId,
   type MultiplayerStatus,
   type MusicTrackId,
   type PhotoFilter,
+  type RoofTopperId,
   type TimeOfDay,
   type TruckColorId,
   type VehicleType,
@@ -53,6 +57,7 @@ interface HudOverlayProps {
   mapId: MapId;
   vehicleType: VehicleType;
   truckColor: TruckColorId;
+  roofTopper: RoofTopperId;
   timeOfDay: TimeOfDay;
   cameraMode: CameraMode;
   muted: boolean;
@@ -75,6 +80,8 @@ interface HudOverlayProps {
   onSelectMap: (mapId: MapId) => void;
   onSelectVehicle: (vehicleType: VehicleType) => void;
   onSelectColor: (color: TruckColorId) => void;
+  onSelectTopper: (topper: RoofTopperId) => void;
+  onEmote: (emote: EmoteId) => void;
   onSelectTimeOfDay: (time: TimeOfDay) => void;
   onSelectCamera: (mode: CameraMode) => void;
   onRecenterCamera: () => void;
@@ -270,6 +277,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   mapId,
   vehicleType,
   truckColor,
+  roofTopper,
   timeOfDay,
   cameraMode,
   muted,
@@ -292,6 +300,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onSelectMap,
   onSelectVehicle,
   onSelectColor,
+  onSelectTopper,
+  onEmote,
   onSelectTimeOfDay,
   onSelectCamera,
   onRecenterCamera,
@@ -1174,6 +1184,21 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                           <span className="text-xs text-stone-400">Change</span>
                         </button>
 
+                        <div className="flex items-center gap-1 rounded-lg bg-black/40 p-0.5">
+                          {EMOTE_OPTIONS.map((em) => (
+                            <button
+                              key={em.id}
+                              type="button"
+                              onClick={() => onEmote(em.id)}
+                              title={`Send ${em.label}`}
+                              aria-label={`Send ${em.label} emote`}
+                              className="flex h-7 w-7 items-center justify-center rounded-md text-sm transition-transform hover:scale-110 hover:bg-white/15 active:scale-95"
+                            >
+                              <span aria-hidden="true">{em.emoji}</span>
+                            </button>
+                          ))}
+                        </div>
+
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-amber-400/20 bg-black/35 px-2.5 py-1.5 text-[11px] text-stone-300">
                           <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-300" />
                           <span className="font-mono-tabular whitespace-nowrap">
@@ -1291,26 +1316,50 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                         })}
                       </div>
 
-                      <div className="flex shrink-0 items-center justify-center gap-1.5 xl:justify-start xl:border-l xl:border-white/10 xl:pl-3">
-                        <span className="mr-0.5 text-xs font-semibold text-stone-400 whitespace-nowrap">
-                          Paint
-                        </span>
-                        {TRUCK_COLORS.map((c) => {
-                          const active = truckColor === c.id;
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onClick={() => onSelectColor(c.id)}
-                              title={c.label}
-                              aria-label={`Select ${c.label}`}
-                              className={`h-7 w-7 rounded-lg border-2 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-white ${
-                                active ? 'scale-110 border-white' : 'border-white/20'
-                              }`}
-                              style={{ backgroundColor: c.hex }}
-                            />
-                          );
-                        })}
+                      <div className="flex shrink-0 flex-col items-center gap-2 xl:items-start xl:border-l xl:border-white/10 xl:pl-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="mr-0.5 w-11 text-xs font-semibold text-stone-400 whitespace-nowrap">
+                            Paint
+                          </span>
+                          {TRUCK_COLORS.map((c) => {
+                            const active = truckColor === c.id;
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => onSelectColor(c.id)}
+                                title={c.label}
+                                aria-label={`Select ${c.label}`}
+                                className={`h-6 w-6 rounded-md border-2 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-white ${
+                                  active ? 'scale-110 border-white' : 'border-white/20'
+                                }`}
+                                style={{ backgroundColor: c.hex }}
+                              />
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <span className="mr-1 w-11 text-xs font-semibold text-stone-400 whitespace-nowrap">
+                            Topper
+                          </span>
+                          {ROOF_TOPPERS.map((t) => {
+                            const active = roofTopper === t.id;
+                            return (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => onSelectTopper(t.id)}
+                                className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                                  active
+                                    ? 'border-amber-300 bg-amber-400 text-stone-950'
+                                    : 'border-white/15 bg-white/8 text-stone-200 hover:bg-white/15'
+                                }`}
+                              >
+                                {t.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
                   )}
