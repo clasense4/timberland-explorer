@@ -1,6 +1,17 @@
 import * as THREE from 'three';
 import type { BoostPadSpec, BridgeSpec, MapId, RampSpec, ZoneLabel } from './types';
 import type { ProceduralTextureSet } from './textures';
+import {
+  VILLAGE_BOOST_PADS,
+  VILLAGE_BRIDGES,
+  VILLAGE_GROUND_Y,
+  VILLAGE_RAMPS,
+  VILLAGE_ZONE_LABELS,
+  createVillageRoadMeshes,
+  isInVillagePlaza,
+  villageRiverZ,
+  villageRoadDistance,
+} from './villageRoads';
 
 export const WORLD_RADIUS = 620;
 export const TERRAIN_SIZE = 1680;
@@ -312,6 +323,7 @@ export function getActiveTerrainMap(): MapId {
 
 export function getMapRamps(mapId: MapId = activeMapId): RampSpec[] {
   if (mapId === 'grand') return GRAND_RAMPS;
+  if (mapId === 'village') return VILLAGE_RAMPS;
   if (mapId === 'ice') return ICE_RAMPS;
   if (mapId === 'canyon') return CANYON_RAMPS;
   if (mapId === 'city') return CITY_RAMPS;
@@ -330,6 +342,7 @@ function makeBoostPadForRamp(ramp: RampSpec, gap = 14): BoostPadSpec {
 }
 
 export function getMapBoostPads(mapId: MapId = activeMapId): BoostPadSpec[] {
+  if (mapId === 'village') return VILLAGE_BOOST_PADS;
   const ramps = getMapRamps(mapId);
   if (mapId === 'grand') {
     return [
@@ -405,6 +418,7 @@ export function sampleBoostPadAt(
 
 export function getMapBridges(mapId: MapId = activeMapId): BridgeSpec[] {
   if (mapId === 'grand') return GRAND_BRIDGES;
+  if (mapId === 'village') return VILLAGE_BRIDGES;
   if (mapId === 'ice') return ICE_BRIDGES;
   if (mapId === 'canyon') return CANYON_BRIDGES;
   if (mapId === 'city') return CITY_BRIDGES;
@@ -413,6 +427,7 @@ export function getMapBridges(mapId: MapId = activeMapId): BridgeSpec[] {
 
 export function getMapZoneLabels(mapId: MapId = activeMapId): ZoneLabel[] {
   if (mapId === 'grand') return GRAND_ZONE_LABELS;
+  if (mapId === 'village') return VILLAGE_ZONE_LABELS;
   if (mapId === 'ice') return ICE_ZONE_LABELS;
   if (mapId === 'canyon') return CANYON_ZONE_LABELS;
   if (mapId === 'city') return CITY_ZONE_LABELS;
@@ -438,6 +453,12 @@ export function creekSignedDistance(x: number, z: number, mapId: MapId = activeM
     const desertOasis = Math.hypot(x - 360, z + 210) - 28;
     const iceLagoon = Math.hypot(x - 420, z - 360) - 34;
     return Math.min(dRiver, woodPond + 6, desertOasis + 6, iceLagoon + 6);
+  }
+
+  if (mapId === 'village') {
+    const dRiver = Math.abs(z - villageRiverZ(x));
+    const millPond = Math.hypot(x - 245, z - 210) - 24;
+    return Math.min(dRiver, millPond + 6);
   }
 
   if (mapId === 'ice') {
@@ -517,6 +538,12 @@ export function trailFactorAt(x: number, z: number, mapId: MapId = activeMapId):
     const plaza = Math.max(0, 1 - smoothstep(38, 56, Math.hypot(x, z)));
     const dRoad = grandRoadDistance(x, z);
     const road = 1 - smoothstep(10.0, 15.0, dRoad);
+    return Math.max(plaza, road);
+  }
+
+  if (mapId === 'village') {
+    const plaza = isInVillagePlaza(x, z) ? 0.92 : 0;
+    const road = 1 - smoothstep(7.5, 11.2, villageRoadDistance(x, z));
     return Math.max(plaza, road);
   }
 
@@ -650,6 +677,43 @@ export function groundHeightAt(x: number, z: number, mapId: MapId = activeMapId)
     const riverCarve = 1 - smoothstep(8.5, 22.0, riverD);
     if (riverCarve > 0) {
       h = THREE.MathUtils.lerp(h, -1.35, riverCarve);
+    }
+
+    return h;
+  }
+
+  if (mapId === 'village') {
+    const r = Math.hypot(x, z);
+    // Crisp flat village basin so every paved road, sidewalk & cottage sits flush
+    let h = VILLAGE_GROUND_Y;
+
+    // Gentle rolling countryside hills outside the village road grid
+    const inTownBox =
+      Math.abs(x) <= 345 && z >= -345 && z <= 305;
+    if (!inTownBox) {
+      const dxTown = Math.max(0, Math.abs(x) - 345);
+      const dzTown = z < -345 ? -345 - z : z > 305 ? z - 305 : 0;
+      const townBlend = smoothstep(0, 75, Math.hypot(dxTown, dzTown));
+      const rolling =
+        Math.sin(x * 0.014) * Math.cos(z * 0.014) * 3.8 +
+        Math.sin(x * 0.028 + 0.6) * Math.cos(z * 0.026) * 1.9;
+      h += Math.max(0, rolling + 1.4) * townBlend;
+    }
+
+    // Scenic distant green hills & alpine peaks framing the horizon
+    const rimT = smoothstep(510, 785, r);
+    const rimAngle = Math.atan2(z, x);
+    const rimWave =
+      0.78 +
+      0.22 * Math.sin(rimAngle * 7.0 + 0.4) +
+      0.16 * Math.cos(rimAngle * 13.0);
+    h += rimT * rimT * 74 * rimWave;
+
+    // Carve gentle Willow Creek & Mill Pond
+    const creekD = creekSignedDistance(x, z, 'village');
+    const creekCarve = 1 - smoothstep(7.2, 18.0, creekD);
+    if (creekCarve > 0) {
+      h = THREE.MathUtils.lerp(h, -1.28, creekCarve);
     }
 
     return h;
@@ -999,6 +1063,20 @@ export function getZoneNameAt(x: number, z: number, mapId: MapId = activeMapId):
     return 'Frost Glacier';
   }
 
+  if (mapId === 'village') {
+    if (groundHeightAt(x, z, 'village') < WATER_LEVEL + 0.08) return 'Willow Creek';
+    if (isInVillagePlaza(x, z)) return 'Town Square';
+    if (Math.abs(x) < 16 && z >= -320 && z <= 280) return 'Main Street';
+    if (Math.abs(z) < 16 && x >= -320 && x <= 320) return 'High Street';
+    if (Math.hypot(x - 245, z + 240) < 78) return 'Windmill Farm';
+    if (Math.hypot(x + 240, z - 220) < 72) return 'Orchard Park';
+    if (x < -80 && z < 80) return 'West Cottages';
+    if (x > 80 && z < 80) return 'Bakery Lane';
+    if (z > 220) return 'South Crossing';
+    if (Math.hypot(x, z) > 460) return 'North Meadow';
+    return 'Maplebrook Village';
+  }
+
   if (mapId === 'ice') {
     if (groundHeightAt(x, z, 'ice') < WATER_LEVEL + 0.08) return 'Glacial River';
     if (Math.hypot(x - 185, z - 265) < 72) return 'Aurora Citadel';
@@ -1070,6 +1148,7 @@ export function createTerrainAndWater(
   const isCanyon = mapId === 'canyon';
   const isCity = mapId === 'city';
   const isIce = mapId === 'ice';
+  const isVillage = mapId === 'village';
   const isGrand = mapId === 'grand';
 
   const planeW = isGrand ? GRAND_HALF_X * 2 + 440 : TERRAIN_SIZE;
@@ -1183,6 +1262,49 @@ export function createTerrainAndWater(
         colors[i * 3] *= 0.78;
         colors[i * 3 + 1] *= 0.84;
         colors[i * 3 + 2] *= 0.92;
+      }
+    } else if (isVillage) {
+      // Lush sunny countryside meadow, golden farmland patches & hillside stone
+      const lushPatch = 0.5 + 0.5 * Math.sin(x * 0.02 + 0.5) * Math.cos(z * 0.018);
+      tmpColor.set('#5fa14b').lerp(new THREE.Color('#47853e'), lushPatch * 0.65);
+
+      // Golden wheat field tint around Windmill Farm (NE outer corner)
+      const farmDist = Math.hypot(x - 245, z + 240);
+      if (farmDist < 68 && villageRoadDistance(x, z) > 12) {
+        const farmT = 1 - smoothstep(42, 68, farmDist);
+        tmpColor.lerp(new THREE.Color('#d6b252'), farmT * 0.82);
+      }
+
+      // Soft gravel apron right underneath roads (real 3D asphalt sits cleanly on top)
+      if (trail > 0.02) {
+        tmpColor.lerp(isInVillagePlaza(x, z) ? new THREE.Color('#c5b79c') : new THREE.Color('#8e918c'), trail * 0.75);
+      }
+
+      // Sandy pebble bank along Willow Creek
+      if (h < WATER_LEVEL + 0.65) {
+        const bankT = 1 - smoothstep(WATER_LEVEL - 0.35, WATER_LEVEL + 0.65, h);
+        tmpColor.lerp(cSand, bankT * 0.75);
+      }
+
+      // Alpine meadow rock & soft snow caps on distant rim peaks
+      if (h > 14.5 || r > 520) {
+        const rockT = smoothstep(14.5, 28.0, h);
+        tmpColor.lerp(cRock, rockT * 0.72);
+      }
+      if (h > 32.0) {
+        const snowT = smoothstep(32.0, 48.0, h);
+        tmpColor.lerp(cSnow, snowT * 0.85);
+      }
+
+      const micro = Math.sin(x * 0.24) * Math.cos(z * 0.24) * 0.022;
+      colors[i * 3] = Math.min(1, Math.max(0, tmpColor.r + micro));
+      colors[i * 3 + 1] = Math.min(1, Math.max(0, tmpColor.g + micro));
+      colors[i * 3 + 2] = Math.min(1, Math.max(0, tmpColor.b + micro));
+
+      if (creekD < 8 && h < WATER_LEVEL) {
+        colors[i * 3] *= 0.8;
+        colors[i * 3 + 1] *= 0.86;
+        colors[i * 3 + 2] *= 0.9;
       }
     } else if (isIce) {
       const iPatch = 0.5 + 0.5 * Math.sin(x * 0.02 - z * 0.016);
@@ -1339,7 +1461,7 @@ export function createTerrainAndWater(
   const waterGeo = new THREE.PlaneGeometry(planeW, planeH, isGrand ? 128 : 112, isGrand ? 96 : 112);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.MeshPhysicalMaterial({
-    color: isGrand ? 0x38b6d8 : isCity ? 0x2b95c4 : isCanyon ? 0x2dd4bf : 0x52c2e0,
+    color: isGrand ? 0x38b6d8 : isCity ? 0x2b95c4 : isCanyon ? 0x2dd4bf : isVillage ? 0x3db6d9 : 0x52c2e0,
     map: textures.waterRippleMap,
     roughness: 0.16,
     metalness: 0.06,
@@ -1354,17 +1476,32 @@ export function createTerrainAndWater(
   waterMesh.receiveShadow = true;
   group.add(waterMesh);
 
-  // Stunt ramps & bridges (steel/concrete for city & grand, timber for forest/canyon)
+  // Crisp real 3D asphalt roads, sidewalks, crosswalks & cobblestone plaza for Maplebrook Village
+  const villageRoadRig = isVillage
+    ? createVillageRoadMeshes(textures.terrainDetailMap.anisotropy || 4)
+    : null;
+  if (villageRoadRig) {
+    group.add(villageRoadRig.group);
+  }
+
+  // Stunt ramps & bridges (steel/concrete for city & grand, dressed stone for village, timber for forest/canyon)
   const useSteel = isCity || isGrand;
   const woodMat = new THREE.MeshStandardMaterial({
-    map: useSteel ? undefined : textures.woodPlankMap,
-    color: useSteel ? 0x64748b : isCanyon ? 0xc27b48 : 0xd4a373,
-    roughness: useSteel ? 0.62 : 0.78,
-    metalness: useSteel ? 0.22 : 0.05,
+    map: useSteel ? undefined : isVillage ? textures.rockMap : textures.woodPlankMap,
+    normalMap: useSteel ? undefined : isVillage ? textures.rockNormalMap : textures.woodNormalMap,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughnessMap: useSteel ? undefined : isVillage ? textures.rockRoughnessMap : textures.woodRoughnessMap,
+    color: useSteel ? 0x64748b : isVillage ? 0xc8c1b5 : isCanyon ? 0xc27b48 : 0xd4a373,
+    roughness: useSteel ? 0.62 : 1.0,
+    metalness: useSteel ? 0.22 : 0.04,
   });
   const braceMat = new THREE.MeshStandardMaterial({
-    color: useSteel ? 0x334155 : isCanyon ? 0x6b3520 : 0x5c3d28,
-    roughness: useSteel ? 0.45 : 0.88,
+    map: useSteel ? undefined : isVillage ? textures.rockMap : textures.woodPlankMap,
+    normalMap: useSteel ? undefined : isVillage ? textures.rockNormalMap : textures.woodNormalMap,
+    normalScale: new THREE.Vector2(1.0, 1.0),
+    roughnessMap: useSteel ? undefined : isVillage ? textures.rockRoughnessMap : textures.woodRoughnessMap,
+    color: useSteel ? 0x334155 : isVillage ? 0x8f887d : isCanyon ? 0x7c4328 : 0x755238,
+    roughness: useSteel ? 0.45 : 1.0,
     metalness: useSteel ? 0.55 : 0.04,
   });
   const stripeMat = new THREE.MeshStandardMaterial({
@@ -1398,6 +1535,14 @@ export function createTerrainAndWater(
       bevelSize: 0.06,
       bevelSegments: 2,
     });
+    // Scale world-unit ExtrudeGeometry UVs so scanned planks and stone read crisply
+    const rampUv = extrudeGeo.getAttribute('uv');
+    if (rampUv) {
+      for (let i = 0; i < rampUv.count; i++) {
+        rampUv.setXY(i, rampUv.getX(i) * 0.2, rampUv.getY(i) * 0.2);
+      }
+      rampUv.needsUpdate = true;
+    }
     extrudeGeo.translate(0, 0, -ramp.width * 0.5);
     extrudeGeo.rotateY(-Math.PI / 2);
     rampGeos.push(extrudeGeo);
@@ -1587,6 +1732,7 @@ export function createTerrainAndWater(
       boostMat.dispose();
       boostFrameMat.dispose();
       rampGeos.forEach((g) => g.dispose());
+      villageRoadRig?.dispose();
     },
   };
 }

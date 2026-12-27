@@ -5,7 +5,7 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
 }
 
-type MapId = 'timberland' | 'canyon' | 'city' | 'ice' | 'grand';
+type MapId = 'timberland' | 'canyon' | 'city' | 'ice' | 'village' | 'grand';
 type VehicleType = 'truck' | 'buggy' | 'crawler' | 'rally';
 type TruckColorId = 'crimson' | 'tangerine' | 'emerald' | 'cobalt' | 'sunburst';
 type RoofTopperId = 'none' | 'crown' | 'flag' | 'siren';
@@ -32,7 +32,7 @@ interface PlayerRecord {
   msgCount: number;
 }
 
-const VALID_MAPS = new Set<MapId>(['timberland', 'canyon', 'city', 'ice', 'grand']);
+const VALID_MAPS = new Set<MapId>(['timberland', 'canyon', 'city', 'ice', 'village', 'grand']);
 const VALID_VEHICLES = new Set<VehicleType>(['truck', 'buggy', 'crawler', 'rally']);
 const VALID_COLORS = new Set<TruckColorId>([
   'crimson',

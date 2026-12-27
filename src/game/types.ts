@@ -44,7 +44,7 @@ export const EMOTE_OPTIONS: EmoteOption[] = [
   { id: 'star', emoji: '⭐', label: 'Star' },
 ];
 
-export type MapId = 'timberland' | 'canyon' | 'city' | 'ice' | 'grand';
+export type MapId = 'timberland' | 'canyon' | 'city' | 'ice' | 'village' | 'grand';
 
 export interface MapOption {
   id: MapId;
@@ -59,6 +59,12 @@ export const MAP_OPTIONS: MapOption[] = [
     label: 'Timberland Valley',
     title: 'Timberland Explorer',
     shortLabel: 'Forest',
+  },
+  {
+    id: 'village',
+    label: 'Maplebrook Village',
+    title: 'Maplebrook Village',
+    shortLabel: 'Village',
   },
   {
     id: 'canyon',

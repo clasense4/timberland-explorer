@@ -87,6 +87,7 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
     const isCanyon = mapId === 'canyon';
     const isCity = mapId === 'city';
     const isIce = mapId === 'ice';
+    const isVillage = mapId === 'village';
     const isGrand = mapId === 'grand';
     for (let py = 0; py < dims.offH; py++) {
       const wz = -dims.halfZ + (py / dims.offH) * dims.spanZ;
@@ -99,9 +100,9 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
         const creekD = creekSignedDistance(wx, wz, mapId);
         const trail = trailFactorAt(wx, wz, mapId);
 
-        let r = isIce ? 220 : isCity ? 142 : isCanyon ? 218 : 56;
-        let g = isIce ? 238 : isCity ? 152 : isCanyon ? 168 : 112;
-        let b = isIce ? 250 : isCity ? 166 : isCanyon ? 112 : 58;
+        let r = isIce ? 220 : isCity ? 142 : isCanyon ? 218 : isVillage ? 84 : 56;
+        let g = isIce ? 238 : isCity ? 152 : isCanyon ? 168 : isVillage ? 152 : 112;
+        let b = isIce ? 250 : isCity ? 166 : isCanyon ? 112 : isVillage ? 72 : 58;
 
         if (isGrand) {
           const w = getGrandBiomeWeights(wx, wz);
@@ -125,6 +126,28 @@ export const MiniMapRadar: React.FC<MiniMapRadarProps> = ({
           r = isIce ? 46 : isCity ? 43 : isCanyon ? 45 : 56;
           g = isIce ? 168 : isCity ? 149 : isCanyon ? 204 : 178;
           b = isIce ? 218 : isCity ? 196 : isCanyon ? 190 : 216;
+        } else if (isVillage) {
+          if (Math.abs(wx) <= 58 && wz >= -146 && wz <= -16 && Math.abs(wx) > 10) {
+            r = 198;
+            g = 184;
+            b = 158;
+          } else if (trail > 0.25) {
+            r = 54;
+            g = 62;
+            b = 74;
+          } else if (Math.hypot(wx - 245, wz + 240) < 62) {
+            r = 214;
+            g = 178;
+            b = 82;
+          } else if (h > 20 || rDist > WORLD_RADIUS) {
+            r = 108;
+            g = 118;
+            b = 114;
+          } else if (h > 9) {
+            r = 62;
+            g = 118;
+            b = 58;
+          }
         } else if (isIce) {
           if (trail > 0.28) {
             r = 92;

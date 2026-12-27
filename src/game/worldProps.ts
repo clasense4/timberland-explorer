@@ -14,8 +14,22 @@ import {
   surfaceHeightAt,
   trailFactorAt,
 } from './terrain';
+import {
+  createDeciduousCanopyGeometry,
+  createDeciduousTrunkGeometry,
+  createPalmFrondGeometry,
+  createPineTierGeometry,
+  createPineTrunkGeometry,
+} from './foliageGeo';
 import type { ProceduralTextureSet } from './textures';
 import type { MapId, ObstacleCircle } from './types';
+import {
+  VILLAGE_GROUND_Y,
+  VILLAGE_X_ROADS,
+  VILLAGE_Z_ROADS,
+  isInVillagePlaza,
+  villageRoadDistance,
+} from './villageRoads';
 
 export interface CollectibleStar {
   id: number;
@@ -99,7 +113,12 @@ function mulberry32(seed: number): () => number {
 
 function isNearFeature(x: number, z: number, mapId: MapId): boolean {
   if (Math.hypot(x, z) < (mapId === 'grand' ? 60 : mapId === 'city' ? 42 : 30)) return true;
-  if (mapId === 'grand') {
+  if (mapId === 'village') {
+    if (Math.hypot(x, z) < 28) return true; // Keep spawn intersection open
+    if (isInVillagePlaza(x, z)) return true; // Town Square reserved for curated landmarks
+    if (villageRoadDistance(x, z) < 16) return true; // Keep real roads & sidewalks clear
+    if (Math.hypot(x - 245, z + 240) < 36) return true; // Windmill Farm landmark
+  } else if (mapId === 'grand') {
     if (Math.hypot(x + 560, z + 410) < 34) return true; // Lookout Cabin (Wood NW)
     if (Math.hypot(x - 560, z + 400) < 38) return true; // Sunstone Arch (Desert NE)
     if (Math.hypot(x + 560, z - 360) < 40) return true; // Skyline Spire (City SW)
@@ -132,6 +151,7 @@ export function createWorldProps(
   const isCanyon = mapId === 'canyon';
   const isCity = mapId === 'city';
   const isIce = mapId === 'ice';
+  const isVillage = mapId === 'village';
   const isGrand = mapId === 'grand';
   const group = new THREE.Group();
   const obstacles: ObstacleCircle[] = [];
@@ -140,6 +160,7 @@ export function createWorldProps(
   let windmillBladePivot: THREE.Group | null = null;
   let cityBuildingMat: THREE.MeshStandardMaterial | null = null;
   let cityLampHeadMat: THREE.MeshStandardMaterial | null = null;
+  let villageWindowMat: THREE.MeshStandardMaterial | null = null;
   let auroraRingMat: THREE.MeshStandardMaterial | null = null;
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
@@ -151,7 +172,9 @@ export function createWorldProps(
     return m;
   };
 
-  const rand = mulberry32(isGrand ? 20261219 : isCity ? 20260909 : isCanyon ? 20260704 : 20261114);
+  const rand = mulberry32(
+    isGrand ? 20261219 : isVillage ? 20260422 : isCity ? 20260909 : isCanyon ? 20260704 : 20261114
+  );
   const dummy = new THREE.Object3D();
   const colorTmp = new THREE.Color();
 
@@ -179,20 +202,29 @@ export function createWorldProps(
     // A. WOOD (NW): Multi-tier Pines, Birches, Mossy Boulders, Lookout Cabin
     // -------------------------------------------------------------------------
     const WOOD_PINES = 560;
-    const pTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.44, 3.6, 7));
-    pTrunkGeo.translate(0, 1.8, 0);
-    const pTier1Geo = trackGeo(new THREE.ConeGeometry(2.8, 5.2, 7));
-    pTier1Geo.translate(0, 4.9, 0);
-    const pTier2Geo = trackGeo(new THREE.ConeGeometry(2.1, 4.4, 7));
-    pTier2Geo.translate(0, 7.8, 0);
-    const pTier3Geo = trackGeo(new THREE.ConeGeometry(1.35, 3.6, 7));
-    pTier3Geo.translate(0, 10.4, 0);
+    const pTrunkGeo = trackGeo(createPineTrunkGeometry(11.8, 0.5, 0.08));
+    const pTier1Geo = trackGeo(createPineTierGeometry(2.85, 4.2, 5.4, 8, false));
+    const pTier2Geo = trackGeo(createPineTierGeometry(2.2, 3.6, 7.9, 7, false));
+    const pTier3Geo = trackGeo(createPineTierGeometry(1.5, 3.2, 10.1, 6, true));
 
     const pineTrunkMat = trackMat(
-      new THREE.MeshStandardMaterial({ map: textures.barkMap, color: 0x5c3e2a, roughness: 0.94 })
+      new THREE.MeshStandardMaterial({
+        map: textures.barkMap,
+        normalMap: textures.barkNormalMap,
+        normalScale: new THREE.Vector2(1.2, 1.2),
+        roughnessMap: textures.barkRoughnessMap,
+        color: 0xdcc4ae,
+        roughness: 1.0,
+      })
     );
     const pineLeafMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86 })
+      new THREE.MeshStandardMaterial({
+        map: textures.pineBranchMap,
+        color: 0xffffff,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        roughness: 0.82,
+      })
     );
 
     const wPineTrunks = new THREE.InstancedMesh(pTrunkGeo, pineTrunkMat, WOOD_PINES);
@@ -200,11 +232,15 @@ export function createWorldProps(
     const wPineT2 = new THREE.InstancedMesh(pTier2Geo, pineLeafMat, WOOD_PINES);
     const wPineT3 = new THREE.InstancedMesh(pTier3Geo, pineLeafMat, WOOD_PINES);
     wPineTrunks.castShadow = true;
+    wPineTrunks.receiveShadow = true;
     wPineT1.castShadow = true;
     wPineT2.castShadow = true;
+    wPineT3.castShadow = true;
+    wPineT1.receiveShadow = true;
+    wPineT2.receiveShadow = true;
 
     let placedWPines = 0;
-    const pineShades = [0x2d6a3e, 0x357a46, 0x245932, 0x3f8a4e];
+    const pineShades = [0xd8e8cc, 0xe8f0d8, 0xc4d8ba, 0xf0f4da];
     for (let attempt = 0; attempt < 3200 && placedWPines < WOOD_PINES; attempt++) {
       const px = -40 - rand() * (GRAND_HALF_X - 95);
       const pz = -40 - rand() * (GRAND_HALF_Z - 95);
@@ -237,15 +273,23 @@ export function createWorldProps(
 
     // Birch trees near Wood pond & roads
     const BIRCH_COUNT = 120;
-    const bTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.28, 4.4, 6));
-    bTrunkGeo.translate(0, 2.2, 0);
-    const bCrownGeo = trackGeo(new THREE.IcosahedronGeometry(1.9, 1));
-    bCrownGeo.translate(0, 5.2, 0);
+    const bTrunkGeo = trackGeo(createDeciduousTrunkGeometry(4.4, 0.3, 5.5, 2.0, 4));
+    const bCrownGeo = trackGeo(createDeciduousCanopyGeometry(2.0, 5.5, 4));
     const bTrunkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6e0d4, roughness: 0.85 }));
-    const bCrownMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }));
+    const bCrownMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.leafClusterMap,
+        color: 0xffffff,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        roughness: 0.82,
+      })
+    );
     const birchTrunks = new THREE.InstancedMesh(bTrunkGeo, bTrunkMat, BIRCH_COUNT);
     const birchCrowns = new THREE.InstancedMesh(bCrownGeo, bCrownMat, BIRCH_COUNT);
+    birchTrunks.castShadow = true;
     birchCrowns.castShadow = true;
+    birchCrowns.receiveShadow = true;
     let placedBirch = 0;
     const birchShades = [0xcad65c, 0xdcb842, 0x8cc654];
     for (let attempt = 0; attempt < 900 && placedBirch < BIRCH_COUNT; attempt++) {
@@ -282,7 +326,16 @@ export function createWorldProps(
     cabinGroup.rotation.y = 0.65;
     const cabinBody = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(9.6, 5.4, 7.6)),
-      trackMat(new THREE.MeshStandardMaterial({ map: textures.woodPlankMap, color: 0xa06438, roughness: 0.85 }))
+      trackMat(
+        new THREE.MeshStandardMaterial({
+          map: textures.woodPlankMap,
+          normalMap: textures.woodNormalMap,
+          normalScale: new THREE.Vector2(1.15, 1.15),
+          roughnessMap: textures.woodRoughnessMap,
+          color: 0xd8bfa6,
+          roughness: 1.0,
+        })
+      )
     );
     cabinBody.position.y = 2.7;
     cabinBody.castShadow = true;
@@ -683,12 +736,24 @@ export function createWorldProps(
 
     // Snow-frosted evergreen pines in Ice SE
     const FROST_PINES = 220;
-    const frostLeafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 }));
+    const frostLeafMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.pineFrostBranchMap,
+        color: 0xffffff,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        roughness: 0.8,
+      })
+    );
     const fTrunk = new THREE.InstancedMesh(pTrunkGeo, pineTrunkMat, FROST_PINES);
     const fT1 = new THREE.InstancedMesh(pTier1Geo, frostLeafMat, FROST_PINES);
     const fT2 = new THREE.InstancedMesh(pTier2Geo, frostLeafMat, FROST_PINES);
     const fT3 = new THREE.InstancedMesh(pTier3Geo, frostLeafMat, FROST_PINES);
+    fTrunk.castShadow = true;
+    fTrunk.receiveShadow = true;
     fT1.castShadow = true;
+    fT2.castShadow = true;
+    fT1.receiveShadow = true;
     let placedFP = 0;
     for (let attempt = 0; attempt < 1600 && placedFP < FROST_PINES; attempt++) {
       const px = 45 + rand() * (GRAND_HALF_X - 95);
@@ -705,11 +770,11 @@ export function createWorldProps(
       fT1.setMatrixAt(placedFP, dummy.matrix);
       fT2.setMatrixAt(placedFP, dummy.matrix);
       fT3.setMatrixAt(placedFP, dummy.matrix);
-      colorTmp.setHex(0x4b7780);
+      colorTmp.setHex(0xb8d4dc);
       fT1.setColorAt(placedFP, colorTmp);
-      colorTmp.setHex(0x9fcad6);
+      colorTmp.setHex(0xdcf0f8);
       fT2.setColorAt(placedFP, colorTmp);
-      colorTmp.setHex(0xeef8ff);
+      colorTmp.setHex(0xffffff);
       fT3.setColorAt(placedFP, colorTmp);
       obstacles.push({ x: px, z: pz, radius: 0.88 * sc, topY: py + 11 * sc });
       placedFP++;
@@ -724,8 +789,18 @@ export function createWorldProps(
 
     // Shared boulders across Wood (mossy gray), Desert (sandstone), and Ice (frost blue)
     const BOULDER_COUNT = 340;
-    const gBoulderGeo = trackGeo(new THREE.DodecahedronGeometry(1.75, 0));
-    const gBoulderMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
+    const gBoulderGeo = trackGeo(new THREE.DodecahedronGeometry(1.75, 1));
+    const gBoulderMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.rockMap,
+        normalMap: textures.rockNormalMap,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        roughnessMap: textures.rockRoughnessMap,
+        color: 0xffffff,
+        roughness: 1.0,
+        metalness: 0.04,
+      })
+    );
     const gBoulders = new THREE.InstancedMesh(gBoulderGeo, gBoulderMat, BOULDER_COUNT);
     gBoulders.castShadow = true;
     gBoulders.receiveShadow = true;
@@ -743,9 +818,9 @@ export function createWorldProps(
       dummy.scale.set(sc * (0.9 + rand() * 0.4), sc * 0.72, sc * (0.9 + rand() * 0.4));
       dummy.updateMatrix();
       gBoulders.setMatrixAt(placedBldrs, dummy.matrix);
-      if (px >= 0 && pz < 0) colorTmp.setHex(0xb86d48);
-      else if (px >= 0 && pz >= 0) colorTmp.setHex(0x9ac3d9);
-      else colorTmp.setHex(0x7c8582);
+      if (px >= 0 && pz < 0) colorTmp.setHex(0xd48458);
+      else if (px >= 0 && pz >= 0) colorTmp.setHex(0xb6dcf0);
+      else colorTmp.setHex(0xa4b0ac);
       gBoulders.setColorAt(placedBldrs, colorTmp);
       obstacles.push({ x: px, z: pz, radius: 1.55 * sc, topY: py + 1.85 * sc });
       placedBldrs++;
@@ -800,6 +875,791 @@ export function createWorldProps(
     citGroup.add(auroraRing);
     obstacles.push({ x: citX, z: citZ, radius: 15.2, topY: citY + 55 });
     group.add(citGroup);
+  } else if (isVillage) {
+    // =========================================================================
+    // MAPLEBROOK VILLAGE
+    // Cozy cottages, Main Street shops & awnings, Clock Tower, Fountain Plaza,
+    // Market Stalls, Windmill Farm, Willow Creek benches, Lamps & Trees.
+    // =========================================================================
+    const stonePlinthMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.rockMap,
+        normalMap: textures.rockNormalMap,
+        normalScale: new THREE.Vector2(1.05, 1.05),
+        roughnessMap: textures.rockRoughnessMap,
+        color: 0xc2bbb0,
+        roughness: 1.0,
+        metalness: 0.04,
+      })
+    );
+    const doorWoodMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.woodPlankMap,
+        normalMap: textures.woodNormalMap,
+        normalScale: new THREE.Vector2(1.1, 1.1),
+        roughnessMap: textures.woodRoughnessMap,
+        color: 0x9c7250,
+        roughness: 1.0,
+        metalness: 0.04,
+      })
+    );
+    const trimWhiteMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.72, metalness: 0.02 })
+    );
+    const chimneyBrickMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x9a4636, roughness: 0.9, metalness: 0.04 })
+    );
+    const metalDarkMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x263138, roughness: 0.42, metalness: 0.72 })
+    );
+    const goldMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.85 })
+    );
+    villageWindowMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffeec2,
+        emissive: 0xffc864,
+        emissiveIntensity: 0.24,
+        roughness: 0.18,
+        metalness: 0.18,
+      })
+    );
+
+    const wallPalettes = [
+      { wall: 0xf3e5ce, roof: 0xb9533a }, // warm cream + terracotta tile
+      { wall: 0xd8e2dc, roof: 0x475569 }, // sage plaster + slate roof
+      { wall: 0xd6e4f0, roof: 0x3b4e63 }, // sky clapboard + navy slate
+      { wall: 0xefd3a8, roof: 0x7c4a2d }, // honey ochre + cedar shingle
+      { wall: 0xe6c3bc, roof: 0x3f434a }, // dusty rose + charcoal
+      { wall: 0xf5f1e6, roof: 0x566b52 }, // cottage white + mossy roof
+    ];
+
+    const awningColors = [0xc93b32, 0x1e6b52, 0x2563eb, 0xd97706];
+
+    // Helper: create extruded gabled roof matching building width & depth
+    const makeGableRoofGeo = (w: number, d: number, h: number): THREE.BufferGeometry => {
+      const hw = w * 0.5 + 0.55;
+      const shape = new THREE.Shape();
+      shape.moveTo(-hw, 0);
+      shape.lineTo(0, h);
+      shape.lineTo(hw, 0);
+      shape.closePath();
+      const g = new THREE.ExtrudeGeometry(shape, {
+        depth: d + 1.0,
+        bevelEnabled: false,
+      });
+      g.translate(0, 0, -(d + 1.0) * 0.5);
+      return trackGeo(g);
+    };
+
+    const roofCache = new Map<string, THREE.BufferGeometry>();
+    const getGableRoof = (w: number, d: number, h: number) => {
+      const key = `${w.toFixed(1)}_${d.toFixed(1)}_${h.toFixed(1)}`;
+      let g = roofCache.get(key);
+      if (!g) {
+        g = makeGableRoofGeo(w, d, h);
+        roofCache.set(key, g);
+      }
+      return g;
+    };
+
+    const wallMatCache = wallPalettes.map((p) => ({
+      wall: trackMat(
+        new THREE.MeshStandardMaterial({ color: p.wall, roughness: 0.84, metalness: 0.02 })
+      ),
+      roof: trackMat(
+        new THREE.MeshStandardMaterial({ color: p.roof, roughness: 0.72, metalness: 0.06 })
+      ),
+    }));
+    const awningMats = awningColors.map((c) =>
+      trackMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, metalness: 0.04 }))
+    );
+
+    const doorGeo = trackGeo(new THREE.BoxGeometry(1.4, 2.35, 0.22));
+    const winGeo = trackGeo(new THREE.BoxGeometry(1.35, 1.35, 0.18));
+    const winFrameGeo = trackGeo(new THREE.BoxGeometry(1.58, 1.58, 0.12));
+    const chimneyGeo = trackGeo(new THREE.BoxGeometry(1.15, 3.2, 1.15));
+    const chimneyCapGeo = trackGeo(new THREE.BoxGeometry(1.45, 0.35, 1.45));
+    const stepGeo = trackGeo(new THREE.BoxGeometry(2.1, 0.32, 0.9));
+    const fenceRailGeo = trackGeo(new THREE.BoxGeometry(1, 0.14, 0.14));
+    const fencePostGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.95, 0.18));
+
+    const buildVillageHouse = (
+      x: number,
+      z: number,
+      yaw: number,
+      w: number,
+      h: number,
+      d: number,
+      paletteIdx: number,
+      isShop: boolean,
+      withFence: boolean
+    ) => {
+      const py = groundHeightAt(x, z, 'village');
+      const hg = new THREE.Group();
+      hg.position.set(x, py - 0.05, z);
+      hg.rotation.y = yaw;
+      const mats = wallMatCache[paletteIdx % wallMatCache.length];
+
+      // Stone foundation plinth
+      const plinth = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(w + 0.45, 0.75, d + 0.45)),
+        stonePlinthMat
+      );
+      plinth.position.y = 0.375;
+      plinth.receiveShadow = true;
+      hg.add(plinth);
+
+      // Main walls
+      const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), mats.wall);
+      body.position.y = 0.7 + h * 0.5;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      hg.add(body);
+
+      // Gabled pitched roof
+      const roofH = isShop ? 3.2 : 3.6 + (w > 9 ? 0.8 : 0);
+      const roof = new THREE.Mesh(getGableRoof(w, d, roofH), mats.roof);
+      roof.position.y = 0.7 + h;
+      roof.castShadow = true;
+      roof.receiveShadow = true;
+      hg.add(roof);
+
+      // Chimney + cap
+      const ch = new THREE.Mesh(chimneyGeo, chimneyBrickMat);
+      ch.position.set(w * 0.28, 0.7 + h + roofH * 0.55, -d * 0.22);
+      ch.castShadow = true;
+      hg.add(ch);
+      const chCap = new THREE.Mesh(chimneyCapGeo, stonePlinthMat);
+      chCap.position.set(w * 0.28, 0.7 + h + roofH * 0.55 + 1.68, -d * 0.22);
+      hg.add(chCap);
+
+      // Front door (+Z faces the road!)
+      const frontZ = d * 0.5;
+      const door = new THREE.Mesh(doorGeo, doorWoodMat);
+      door.position.set(0, 1.88, frontZ + 0.08);
+      hg.add(door);
+
+      const step = new THREE.Mesh(stepGeo, stonePlinthMat);
+      step.position.set(0, 0.36, frontZ + 0.55);
+      hg.add(step);
+
+      if (isShop) {
+        // Striped colorful storefront awning over display windows
+        const awning = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(w - 0.8, 0.22, 2.3)),
+          awningMats[paletteIdx % awningMats.length]
+        );
+        awning.position.set(0, 3.65, frontZ + 1.15);
+        awning.rotation.x = 0.34;
+        awning.castShadow = true;
+        hg.add(awning);
+
+        // Two wide storefront display windows
+        [-w * 0.28, w * 0.28].forEach((wx) => {
+          const disp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.4, 1.9, 0.16)), villageWindowMat!);
+          disp.position.set(wx, 1.95, frontZ + 0.06);
+          hg.add(disp);
+        });
+        // Second-floor windows
+        const upperY = Math.min(h - 0.8, 5.2);
+        [-w * 0.28, 0, w * 0.28].forEach((wx) => {
+          const f = new THREE.Mesh(winFrameGeo, trimWhiteMat);
+          f.position.set(wx, 0.7 + upperY, frontZ + 0.04);
+          hg.add(f);
+          const wn = new THREE.Mesh(winGeo, villageWindowMat!);
+          wn.position.set(wx, 0.7 + upperY, frontZ + 0.09);
+          hg.add(wn);
+        });
+      } else {
+        // Cozy porch hood over front door
+        const hood = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(2.8, 0.22, 1.35)),
+          mats.roof
+        );
+        hood.position.set(0, 3.35, frontZ + 0.7);
+        hood.rotation.x = 0.24;
+        hood.castShadow = true;
+        hg.add(hood);
+
+        // Warm cottage windows front & back
+        [-w * 0.28, w * 0.28].forEach((wx) => {
+          [frontZ, -frontZ].forEach((wz) => {
+            const sign = wz > 0 ? 1 : -1;
+            const f = new THREE.Mesh(winFrameGeo, trimWhiteMat);
+            f.position.set(wx, 2.75, wz + sign * 0.04);
+            hg.add(f);
+            const wn = new THREE.Mesh(winGeo, villageWindowMat!);
+            wn.position.set(wx, 2.75, wz + sign * 0.09);
+            hg.add(wn);
+          });
+        });
+
+        // Side windows
+        [-w * 0.5, w * 0.5].forEach((wx) => {
+          const sign = wx > 0 ? 1 : -1;
+          const wn = new THREE.Mesh(winGeo, villageWindowMat!);
+          wn.position.set(wx + sign * 0.06, 2.75, 0);
+          wn.rotation.y = Math.PI / 2;
+          hg.add(wn);
+        });
+      }
+
+      // Optional crisp white picket fence flanking front yard
+      if (withFence) {
+        const fz = frontZ + 2.4;
+        const sideW = Math.max(2.2, w * 0.38);
+        [-w * 0.5 + sideW * 0.5 - 0.6, w * 0.5 - sideW * 0.5 + 0.6].forEach((fx) => {
+          const railTop = new THREE.Mesh(fenceRailGeo, trimWhiteMat);
+          railTop.scale.x = sideW;
+          railTop.position.set(fx, 0.72, fz);
+          hg.add(railTop);
+          const railBot = new THREE.Mesh(fenceRailGeo, trimWhiteMat);
+          railBot.scale.x = sideW;
+          railBot.position.set(fx, 0.35, fz);
+          hg.add(railBot);
+          const pLeft = new THREE.Mesh(fencePostGeo, trimWhiteMat);
+          pLeft.position.set(fx - sideW * 0.45, 0.47, fz);
+          hg.add(pLeft);
+          const pRight = new THREE.Mesh(fencePostGeo, trimWhiteMat);
+          pRight.position.set(fx + sideW * 0.45, 0.47, fz);
+          hg.add(pRight);
+        });
+      }
+
+      obstacles.push({
+        x,
+        z,
+        radius: Math.max(w, d) * 0.56 + 0.4,
+        topY: py + h + roofH + 1,
+      });
+      group.add(hg);
+    };
+
+    // 1. ICONIC TOWN HALL & CLOCK TOWER on West Town Square (-34, -108) facing Main Street
+    {
+      const cx = -34;
+      const cz = -108;
+      const cy = groundHeightAt(cx, cz, 'village');
+      const tg = new THREE.Group();
+      tg.position.set(cx, cy - 0.05, cz);
+      tg.rotation.y = Math.PI / 2;
+
+      const hallBase = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(20, 1.2, 13)),
+        stonePlinthMat
+      );
+      hallBase.position.y = 0.6;
+      tg.add(hallBase);
+
+      const hallBody = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(19, 8.2, 12)),
+        wallMatCache[0].wall
+      );
+      hallBody.position.y = 5.3;
+      hallBody.castShadow = true;
+      hallBody.receiveShadow = true;
+      tg.add(hallBody);
+
+      const hallRoof = new THREE.Mesh(getGableRoof(19, 12, 4.4), wallMatCache[1].roof);
+      hallRoof.position.y = 9.4;
+      hallRoof.castShadow = true;
+      tg.add(hallRoof);
+
+      // Tall central Clock Tower shaft
+      const towerShaft = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(6.6, 20.5, 6.6)),
+        wallMatCache[0].wall
+      );
+      towerShaft.position.y = 14.5;
+      towerShaft.castShadow = true;
+      tg.add(towerShaft);
+
+      // Decorative stone cornice belt
+      const cornice = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(7.6, 0.85, 7.6)),
+        stonePlinthMat
+      );
+      cornice.position.y = 24.4;
+      tg.add(cornice);
+
+      // Steep slate spire pyramid + golden finial
+      const spire = new THREE.Mesh(
+        trackGeo(new THREE.ConeGeometry(5.2, 10.5, 4)),
+        wallMatCache[1].roof
+      );
+      spire.rotation.y = Math.PI / 4;
+      spire.position.y = 30.0;
+      spire.castShadow = true;
+      tg.add(spire);
+      const finial = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.75, 0)), goldMat);
+      finial.position.y = 35.8;
+      tg.add(finial);
+
+      // Glowing round clock faces on all 4 sides
+      const clockRimGeo = trackGeo(new THREE.CylinderGeometry(1.95, 1.95, 0.28, 20));
+      clockRimGeo.rotateX(Math.PI / 2);
+      const clockFaceGeo = trackGeo(new THREE.CircleGeometry(1.62, 20));
+      const clockFaceMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xfff8dc,
+          emissive: 0xfde68a,
+          emissiveIntensity: 0.65,
+          roughness: 0.25,
+        })
+      );
+      [0, Math.PI / 2, Math.PI, -Math.PI / 2].forEach((rot) => {
+        const cf = new THREE.Group();
+        cf.rotation.y = rot;
+        const rim = new THREE.Mesh(clockRimGeo, metalDarkMat);
+        rim.position.set(0, 20.6, 3.35);
+        cf.add(rim);
+        const face = new THREE.Mesh(clockFaceGeo, clockFaceMat);
+        face.position.set(0, 20.6, 3.51);
+        cf.add(face);
+        const handH = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.95, 0.08)), metalDarkMat);
+        handH.position.set(0, 20.95, 3.56);
+        cf.add(handH);
+        const handM = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.2, 0.14, 0.08)), metalDarkMat);
+        handM.position.set(0.42, 20.6, 3.58);
+        cf.add(handM);
+        tg.add(cf);
+      });
+
+      // Double wooden entrance door & glowing facade windows
+      const entDoor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.8, 3.2, 0.26)), doorWoodMat);
+      entDoor.position.set(0, 2.8, 6.08);
+      tg.add(entDoor);
+      [-5.6, 5.6].forEach((wx) => {
+        const wn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 2.6, 0.2)), villageWindowMat!);
+        wn.position.set(wx, 4.4, 6.08);
+        tg.add(wn);
+      });
+
+      obstacles.push({ x: cx, z: cz, radius: 10.2, topY: cy + 36 });
+      group.add(tg);
+    }
+
+    // 2. TOWN SQUARE FOUNTAIN COURTYARD on West Plaza (-28, -54)
+    {
+      const fx = -28;
+      const fz = -54;
+      const fy = groundHeightAt(fx, fz, 'village');
+      const fg = new THREE.Group();
+      fg.position.set(fx, fy + 0.04, fz);
+
+      const basin = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(5.8, 6.2, 1.15, 16)),
+        stonePlinthMat
+      );
+      basin.position.y = 0.575;
+      basin.castShadow = true;
+      basin.receiveShadow = true;
+      fg.add(basin);
+
+      const poolWater = new THREE.Mesh(
+        trackGeo(new THREE.CircleGeometry(5.1, 20)),
+        trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.18,
+            roughness: 0.14,
+            metalness: 0.2,
+          })
+        )
+      );
+      poolWater.rotation.x = -Math.PI / 2;
+      poolWater.position.y = 1.05;
+      fg.add(poolWater);
+
+      const col = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.65, 1.05, 3.8, 10)),
+        stonePlinthMat
+      );
+      col.position.y = 2.2;
+      col.castShadow = true;
+      fg.add(col);
+      const topBowl = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(2.1, 0.9, 0.65, 14)),
+        stonePlinthMat
+      );
+      topBowl.position.y = 3.85;
+      fg.add(topBowl);
+      const finial = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.6, 10, 8)), goldMat);
+      finial.position.y = 4.6;
+      fg.add(finial);
+
+      obstacles.push({ x: fx, z: fz, radius: 6.2, topY: fy + 5.0 });
+      group.add(fg);
+    }
+
+    // 3. MAIN STREET SHOPS, BAKERY CAFE & MARKET STALLS on East Plaza
+    buildVillageHouse(30, -116, -Math.PI / 2, 12.5, 6.8, 9.2, 1, true, false);
+    buildVillageHouse(30, -92, -Math.PI / 2, 11.0, 7.6, 8.8, 4, true, false);
+    buildVillageHouse(30, -32, -Math.PI / 2, 12.0, 6.4, 9.0, 3, true, false);
+
+    // Striped colorful Village Market Stalls on East Cobblestone Plaza
+    [
+      { x: 24, z: -56, cIdx: 0 },
+      { x: 24, z: -69, cIdx: 2 },
+    ].forEach((ms) => {
+      const my = groundHeightAt(ms.x, ms.z, 'village');
+      const sg = new THREE.Group();
+      sg.position.set(ms.x, my + 0.04, ms.z);
+      sg.rotation.y = -Math.PI / 2;
+
+      const counter = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(5.8, 1.05, 1.6)),
+        doorWoodMat
+      );
+      counter.position.set(0, 0.525, 0.5);
+      counter.castShadow = true;
+      sg.add(counter);
+
+      [-2.6, 2.6].forEach((px) => {
+        const post = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(0.12, 0.14, 3.1, 6)),
+          doorWoodMat
+        );
+        post.position.set(px, 1.55, -0.4);
+        sg.add(post);
+      });
+      const canopy = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(6.4, 0.18, 3.2)),
+        awningMats[ms.cIdx]
+      );
+      canopy.position.set(0, 3.05, 0.2);
+      canopy.rotation.x = 0.22;
+      canopy.castShadow = true;
+      sg.add(canopy);
+
+      obstacles.push({ x: ms.x, z: ms.z, radius: 3.1, topY: my + 3.4 });
+      group.add(sg);
+    });
+
+    // 4. COZY RESIDENTIAL COTTAGES lining every village road block (strictly facing the street!)
+    const cottageSpecs: {
+      x: number;
+      z: number;
+      yaw: number;
+      w: number;
+      h: number;
+      d: number;
+      p: number;
+      shop?: boolean;
+      fence?: boolean;
+    }[] = [
+      // South of High Street (immediately visible right of & left of spawn!)
+      { x: -28, z: 32, yaw: Math.PI / 2, w: 10.5, h: 4.8, d: 8.2, p: 0, fence: true },
+      { x: -28, z: 58, yaw: Math.PI / 2, w: 9.8, h: 4.4, d: 8.0, p: 2, fence: true },
+      { x: 28, z: 32, yaw: -Math.PI / 2, w: 10.2, h: 4.8, d: 8.4, p: 3, fence: true },
+      { x: 28, z: 58, yaw: -Math.PI / 2, w: 10.0, h: 4.5, d: 7.8, p: 1, fence: true },
+      // Along High Street (z = 0) east & west
+      { x: -64, z: -26, yaw: 0, w: 10.5, h: 4.8, d: 8.2, p: 5, fence: true },
+      { x: -96, z: -26, yaw: 0, w: 9.6, h: 4.5, d: 7.8, p: 4, fence: true },
+      { x: -128, z: -26, yaw: 0, w: 10.2, h: 5.0, d: 8.4, p: 2, shop: false, fence: true },
+      { x: 64, z: -26, yaw: 0, w: 10.8, h: 4.6, d: 8.0, p: 1, fence: true },
+      { x: 96, z: -26, yaw: 0, w: 9.8, h: 5.8, d: 8.2, p: 0, shop: true },
+      { x: 128, z: -26, yaw: 0, w: 10.4, h: 4.8, d: 8.0, p: 3, fence: true },
+      { x: -64, z: 26, yaw: Math.PI, w: 10.0, h: 4.5, d: 7.8, p: 4, fence: true },
+      { x: -96, z: 26, yaw: Math.PI, w: 10.6, h: 4.8, d: 8.2, p: 0, fence: true },
+      { x: -128, z: 26, yaw: Math.PI, w: 9.8, h: 4.6, d: 7.8, p: 5, fence: true },
+      { x: 64, z: 26, yaw: Math.PI, w: 10.2, h: 4.6, d: 8.0, p: 2, fence: true },
+      { x: 96, z: 26, yaw: Math.PI, w: 10.8, h: 5.6, d: 8.2, p: 3, shop: true },
+      { x: 128, z: 26, yaw: Math.PI, w: 9.6, h: 4.4, d: 7.8, p: 1, fence: true },
+      // West Cottages neighborhood (between x=-320..-160 and z=-320..0)
+      { x: -206, z: -26, yaw: 0, w: 10.5, h: 4.8, d: 8.2, p: 2, fence: true },
+      { x: -242, z: -26, yaw: 0, w: 10.0, h: 4.6, d: 8.0, p: 0, fence: true },
+      { x: -278, z: -26, yaw: 0, w: 10.2, h: 4.8, d: 8.4, p: 4, fence: true },
+      { x: -206, z: -134, yaw: Math.PI, w: 10.2, h: 4.7, d: 8.0, p: 3, fence: true },
+      { x: -242, z: -134, yaw: Math.PI, w: 10.8, h: 4.9, d: 8.2, p: 1, fence: true },
+      { x: -278, z: -134, yaw: Math.PI, w: 9.8, h: 4.5, d: 7.8, p: 5, fence: true },
+      { x: -242, z: -196, yaw: 0, w: 10.4, h: 4.6, d: 8.2, p: 0, fence: true },
+      { x: -278, z: -196, yaw: 0, w: 10.0, h: 4.5, d: 7.8, p: 2, fence: true },
+      // North Main Street (between z=-320 and z=-160)
+      { x: -28, z: -198, yaw: Math.PI / 2, w: 11.2, h: 6.4, d: 8.6, p: 2, shop: true },
+      { x: -28, z: -232, yaw: Math.PI / 2, w: 10.2, h: 4.6, d: 8.0, p: 5, fence: true },
+      { x: -28, z: -268, yaw: Math.PI / 2, w: 10.6, h: 4.8, d: 8.2, p: 4, fence: true },
+      { x: 28, z: -198, yaw: -Math.PI / 2, w: 11.0, h: 6.4, d: 8.6, p: 0, shop: true },
+      { x: 28, z: -232, yaw: -Math.PI / 2, w: 10.0, h: 4.6, d: 8.0, p: 1, fence: true },
+      { x: 28, z: -268, yaw: -Math.PI / 2, w: 10.4, h: 4.8, d: 8.2, p: 3, fence: true },
+      // East Bakery Lane (between x=160..320 and z=-160..0)
+      { x: 204, z: -26, yaw: 0, w: 10.6, h: 5.8, d: 8.2, p: 0, shop: true },
+      { x: 240, z: -26, yaw: 0, w: 10.2, h: 4.8, d: 8.0, p: 3, fence: true },
+      { x: 276, z: -26, yaw: 0, w: 10.0, h: 4.6, d: 7.8, p: 5, fence: true },
+      { x: 204, z: -134, yaw: Math.PI, w: 10.4, h: 4.6, d: 8.0, p: 1, fence: true },
+      { x: 240, z: -134, yaw: Math.PI, w: 10.8, h: 4.8, d: 8.2, p: 4, fence: true },
+      { x: 276, z: -134, yaw: Math.PI, w: 9.8, h: 4.5, d: 7.8, p: 2, fence: true },
+      // South Crossing (along z=280, south of Willow Creek)
+      { x: -64, z: 252, yaw: Math.PI, w: 10.4, h: 4.7, d: 8.0, p: 0, fence: true },
+      { x: -96, z: 252, yaw: Math.PI, w: 10.0, h: 4.5, d: 7.8, p: 3, fence: true },
+      { x: 64, z: 252, yaw: Math.PI, w: 10.2, h: 4.7, d: 8.0, p: 1, fence: true },
+      { x: 96, z: 252, yaw: Math.PI, w: 10.8, h: 4.8, d: 8.2, p: 2, fence: true },
+      { x: -64, z: 308, yaw: 0, w: 10.0, h: 4.5, d: 8.0, p: 4, fence: true },
+      { x: 64, z: 308, yaw: 0, w: 10.4, h: 4.8, d: 8.2, p: 5, fence: true },
+      { x: -240, z: 308, yaw: 0, w: 10.2, h: 4.6, d: 8.0, p: 2, fence: true },
+      { x: 240, z: 308, yaw: 0, w: 10.2, h: 4.6, d: 8.0, p: 0, fence: true },
+    ];
+    cottageSpecs.forEach((cs) => {
+      buildVillageHouse(
+        cs.x,
+        cs.z,
+        cs.yaw,
+        cs.w,
+        cs.h,
+        cs.d,
+        cs.p,
+        Boolean(cs.shop),
+        Boolean(cs.fence)
+      );
+    });
+
+    // 5. TURNING WOODEN WINDMILL at Windmill Farm (245, -240)
+    {
+      const wx = 245;
+      const wz = -240;
+      const wy = groundHeightAt(wx, wz, 'village');
+      const wg = new THREE.Group();
+      wg.position.set(wx, wy - 0.1, wz);
+      wg.rotation.y = -0.55;
+
+      const wmBase = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(4.6, 6.2, 16, 10)),
+        wallMatCache[0].wall
+      );
+      wmBase.position.y = 8;
+      wmBase.castShadow = true;
+      wmBase.receiveShadow = true;
+      wg.add(wmBase);
+
+      const wmRoof = new THREE.Mesh(
+        trackGeo(new THREE.ConeGeometry(5.1, 4.8, 10)),
+        wallMatCache[0].roof
+      );
+      wmRoof.position.y = 18.2;
+      wmRoof.castShadow = true;
+      wg.add(wmRoof);
+
+      const wmDoor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.0, 3.0, 0.4)), doorWoodMat);
+      wmDoor.position.set(0, 1.5, 5.8);
+      wg.add(wmDoor);
+
+      windmillBladePivot = new THREE.Group();
+      windmillBladePivot.position.set(0, 14.5, 5.0);
+      const hub = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.65, 0.65, 1.2, 10)),
+        metalDarkMat
+      );
+      hub.rotation.x = Math.PI / 2;
+      windmillBladePivot.add(hub);
+
+      const sailClothMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 })
+      );
+      for (let b = 0; b < 4; b++) {
+        const bg = new THREE.Group();
+        bg.rotation.z = (b * Math.PI) / 2;
+        const spar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 10.5, 0.22)), doorWoodMat);
+        spar.position.y = 5.25;
+        bg.add(spar);
+        const sail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 7.6, 0.08)), sailClothMat);
+        sail.position.set(1.05, 6.2, 0.06);
+        sail.castShadow = true;
+        bg.add(sail);
+        windmillBladePivot.add(bg);
+      }
+      wg.add(windmillBladePivot);
+
+      obstacles.push({ x: wx, z: wz, radius: 6.4, topY: wy + 22 });
+      group.add(wg);
+    }
+
+    // 6. CLASSIC CAST-IRON VILLAGE STREETLAMPS along sidewalks
+    const MAX_V_LAMPS = 160;
+    const poleGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.17, 5.8, 6));
+    poleGeo.translate(0, 2.9, 0);
+    const lanternGeo = trackGeo(new THREE.SphereGeometry(0.42, 8, 6));
+    lanternGeo.translate(0, 6.0, 0);
+    cityLampHeadMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfff3c4,
+        emissive: 0xffd166,
+        emissiveIntensity: 0.55,
+        roughness: 0.2,
+      })
+    );
+    const vLampPoles = new THREE.InstancedMesh(poleGeo, metalDarkMat, MAX_V_LAMPS);
+    const vLampHeads = new THREE.InstancedMesh(lanternGeo, cityLampHeadMat, MAX_V_LAMPS);
+    let placedVLamps = 0;
+    const tryVLamp = (lx: number, lz: number) => {
+      if (placedVLamps >= MAX_V_LAMPS) return;
+      if (groundHeightAt(lx, lz, 'village') < WATER_LEVEL + 0.5) return;
+      // Avoid bridge decks & intersections
+      for (const rx of VILLAGE_X_ROADS) {
+        for (const rz of VILLAGE_Z_ROADS) {
+          if (Math.hypot(lx - rx, lz - rz) < 12) return;
+        }
+      }
+      if (Math.abs(lz - 152) < 28) return;
+      dummy.position.set(lx, VILLAGE_GROUND_Y + 0.12, lz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      vLampPoles.setMatrixAt(placedVLamps, dummy.matrix);
+      vLampHeads.setMatrixAt(placedVLamps, dummy.matrix);
+      placedVLamps++;
+    };
+    // Main Street & avenues
+    for (const rx of [-160, 0, 160]) {
+      for (let z = -290; z <= 250; z += 44) {
+        tryVLamp(rx - 8.6, z);
+        tryVLamp(rx + 8.6, z);
+      }
+    }
+    // High Street
+    for (let x = -280; x <= 280; x += 52) {
+      tryVLamp(x, -8.6);
+      tryVLamp(x, 8.6);
+    }
+    vLampPoles.count = placedVLamps;
+    vLampHeads.count = placedVLamps;
+    vLampPoles.instanceMatrix.needsUpdate = true;
+    vLampHeads.instanceMatrix.needsUpdate = true;
+    vLampPoles.computeBoundingSphere();
+    vLampHeads.computeBoundingSphere();
+    group.add(vLampPoles, vLampHeads);
+
+    // 7. LUSH DECIDUOUS VILLAGE TREES (Maple, Oak, Autumn Gold & Cherry Blossom!)
+    const TREE_COUNT = 340;
+    const tTrunkGeo = trackGeo(createDeciduousTrunkGeometry(3.8, 0.36, 5.2, 2.35, 4));
+    const tCrownGeo = trackGeo(createDeciduousCanopyGeometry(2.35, 5.2, 4));
+    const tTrunkMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.barkMap,
+        normalMap: textures.barkNormalMap,
+        normalScale: new THREE.Vector2(1.2, 1.2),
+        roughnessMap: textures.barkRoughnessMap,
+        color: 0xdcc4ae,
+        roughness: 1.0,
+      })
+    );
+    const tCrownMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.leafClusterMap,
+        color: 0xffffff,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        roughness: 0.84,
+      })
+    );
+    const vTrunks = new THREE.InstancedMesh(tTrunkGeo, tTrunkMat, TREE_COUNT);
+    const vCrowns = new THREE.InstancedMesh(tCrownGeo, tCrownMat, TREE_COUNT);
+    vTrunks.castShadow = true;
+    vCrowns.castShadow = true;
+    vCrowns.receiveShadow = true;
+    const foliageShades = [0x4c9a42, 0x3b843b, 0x6ab04c, 0x8cc654, 0xdca43c, 0xf2a7bd];
+    let placedVTrees = 0;
+
+    // Curated trees framing Orchard Park (-240, 220) and riverside walk
+    for (let attempt = 0; attempt < 2600 && placedVTrees < TREE_COUNT; attempt++) {
+      let px: number;
+      let pz: number;
+      if (placedVTrees < 28) {
+        // Pretty orchard grid in Orchard Park
+        const idx = placedVTrees;
+        px = -290 + (idx % 7) * 18;
+        pz = 192 + Math.floor(idx / 7) * 18;
+      } else {
+        const ang = rand() * Math.PI * 2;
+        const dist = 38 + Math.sqrt(rand()) * (WORLD_RADIUS - 82);
+        px = Math.cos(ang) * dist;
+        pz = Math.sin(ang) * dist;
+      }
+      if (isNearFeature(px, pz, 'village')) continue;
+      if (creekSignedDistance(px, pz, 'village') < 14) continue;
+      if (groundHeightAt(px, pz, 'village') < WATER_LEVEL + 0.5) continue;
+      if (Math.hypot(px - 245, pz + 240) < 58) continue; // Keep golden wheat field open
+      if (obstacles.some((o) => Math.hypot(px - o.x, pz - o.z) < o.radius + 5.2)) continue;
+      const py = groundHeightAt(px, pz, 'village');
+      const sc = 0.78 + rand() * 0.62;
+      dummy.position.set(px, py - 0.12, pz);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      vTrunks.setMatrixAt(placedVTrees, dummy.matrix);
+      vCrowns.setMatrixAt(placedVTrees, dummy.matrix);
+      const isBlossom = placedVTrees < 28 || rand() < 0.08;
+      const shade = isBlossom
+        ? 0xf2a7bd
+        : foliageShades[placedVTrees % (foliageShades.length - 1)];
+      colorTmp.setHex(shade);
+      vCrowns.setColorAt(placedVTrees, colorTmp);
+      obstacles.push({ x: px, z: pz, radius: 0.78 * sc, topY: py + 7.2 * sc });
+      placedVTrees++;
+    }
+    [vTrunks, vCrowns].forEach((m) => {
+      m.count = placedVTrees;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+      group.add(m);
+    });
+
+    // 8. OUTER ALPINE PINE RING framing the village hills
+    const V_PINES = 280;
+    const vpTrunkGeo = trackGeo(createPineTrunkGeometry(11.2, 0.48, 0.08));
+    const vpTier1Geo = trackGeo(createPineTierGeometry(2.85, 4.2, 5.4, 8, false));
+    const vpTier2Geo = trackGeo(createPineTierGeometry(2.05, 4.0, 8.2, 7, true));
+    const vpLeafMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.pineBranchMap,
+        color: 0xffffff,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        roughness: 0.82,
+      })
+    );
+    const vpTrunks = new THREE.InstancedMesh(vpTrunkGeo, tTrunkMat, V_PINES);
+    const vpT1 = new THREE.InstancedMesh(vpTier1Geo, vpLeafMat, V_PINES);
+    const vpT2 = new THREE.InstancedMesh(vpTier2Geo, vpLeafMat, V_PINES);
+    vpTrunks.castShadow = true;
+    vpTrunks.receiveShadow = true;
+    vpT1.castShadow = true;
+    vpT2.castShadow = true;
+    vpT1.receiveShadow = true;
+    let placedVP = 0;
+    const pShades = [0xd8e8cc, 0xe8f0d8, 0xc4d8ba];
+    for (let attempt = 0; attempt < 2200 && placedVP < V_PINES; attempt++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = 390 + rand() * (WORLD_RADIUS - 420);
+      const px = Math.cos(ang) * dist;
+      const pz = Math.sin(ang) * dist;
+      if (creekSignedDistance(px, pz, 'village') < 18) continue;
+      if (isNearFeature(px, pz, 'village')) continue;
+      const py = groundHeightAt(px, pz, 'village');
+      if (py < WATER_LEVEL + 0.5 || py > 36) continue;
+      const sc = 0.85 + rand() * 0.72;
+      dummy.position.set(px, py - 0.15, pz);
+      dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      vpTrunks.setMatrixAt(placedVP, dummy.matrix);
+      vpT1.setMatrixAt(placedVP, dummy.matrix);
+      vpT2.setMatrixAt(placedVP, dummy.matrix);
+      colorTmp.setHex(pShades[placedVP % pShades.length]);
+      vpT1.setColorAt(placedVP, colorTmp);
+      vpT2.setColorAt(placedVP, colorTmp);
+      obstacles.push({ x: px, z: pz, radius: 0.88 * sc, topY: py + 10.5 * sc });
+      placedVP++;
+    }
+    [vpTrunks, vpT1, vpT2].forEach((m) => {
+      m.count = placedVP;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.computeBoundingSphere();
+      group.add(m);
+    });
   } else if (isIce) {
     // =========================================================================
     // Standalone Frostbite Glacier Map (every prop has solid collision!)
@@ -858,22 +1718,39 @@ export function createWorldProps(
 
     // 2. Snow-Frosted Pines (320 trees, all collidable)
     const FROST_PINES = 320;
-    const pTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.44, 3.6, 6));
-    pTrunkGeo.translate(0, 1.8, 0);
-    const pTier1Geo = trackGeo(new THREE.ConeGeometry(2.6, 4.4, 7));
-    pTier1Geo.translate(0, 4.4, 0);
-    const pTier2Geo = trackGeo(new THREE.ConeGeometry(2.05, 3.8, 7));
-    pTier2Geo.translate(0, 6.7, 0);
-    const pTier3Geo = trackGeo(new THREE.ConeGeometry(1.4, 3.1, 7));
-    pTier3Geo.translate(0, 8.8, 0);
+    const pTrunkGeo = trackGeo(createPineTrunkGeometry(10.8, 0.48, 0.08));
+    const pTier1Geo = trackGeo(createPineTierGeometry(2.7, 3.8, 4.9, 8, false));
+    const pTier2Geo = trackGeo(createPineTierGeometry(2.1, 3.4, 7.1, 7, false));
+    const pTier3Geo = trackGeo(createPineTierGeometry(1.45, 3.0, 9.1, 6, true));
 
-    const pineTrunkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4c3526, roughness: 0.92 }));
-    const frostLeafMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 }));
+    const pineTrunkMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.barkMap,
+        normalMap: textures.barkNormalMap,
+        normalScale: new THREE.Vector2(1.2, 1.2),
+        roughnessMap: textures.barkRoughnessMap,
+        color: 0xc8b29e,
+        roughness: 1.0,
+      })
+    );
+    const frostLeafMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.pineFrostBranchMap,
+        color: 0xffffff,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        roughness: 0.8,
+      })
+    );
     const fTrunk = new THREE.InstancedMesh(pTrunkGeo, pineTrunkMat, FROST_PINES);
     const fT1 = new THREE.InstancedMesh(pTier1Geo, frostLeafMat, FROST_PINES);
     const fT2 = new THREE.InstancedMesh(pTier2Geo, frostLeafMat, FROST_PINES);
     const fT3 = new THREE.InstancedMesh(pTier3Geo, frostLeafMat, FROST_PINES);
+    fTrunk.castShadow = true;
+    fTrunk.receiveShadow = true;
     fT1.castShadow = true;
+    fT2.castShadow = true;
+    fT1.receiveShadow = true;
     let placedFP = 0;
     for (let attempt = 0; attempt < 2800 && placedFP < FROST_PINES; attempt++) {
       const ang = rand() * Math.PI * 2;
@@ -892,11 +1769,11 @@ export function createWorldProps(
       fT1.setMatrixAt(placedFP, dummy.matrix);
       fT2.setMatrixAt(placedFP, dummy.matrix);
       fT3.setMatrixAt(placedFP, dummy.matrix);
-      colorTmp.setHex(0x416d78);
+      colorTmp.setHex(0xb8d4dc);
       fT1.setColorAt(placedFP, colorTmp);
-      colorTmp.setHex(0x9bc7d6);
+      colorTmp.setHex(0xdcf0f8);
       fT2.setColorAt(placedFP, colorTmp);
-      colorTmp.setHex(0xeef8ff);
+      colorTmp.setHex(0xffffff);
       fT3.setColorAt(placedFP, colorTmp);
       obstacles.push({ x: px, z: pz, radius: 0.9 * sc, topY: py + 11 * sc });
       placedFP++;
@@ -911,8 +1788,18 @@ export function createWorldProps(
 
     // 3. Glacial Blue Boulders (200 boulders, all collidable)
     const BOULDER_COUNT = 200;
-    const bGeo = trackGeo(new THREE.DodecahedronGeometry(1.75, 0));
-    const bMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }));
+    const bGeo = trackGeo(new THREE.DodecahedronGeometry(1.75, 1));
+    const bMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.rockMap,
+        normalMap: textures.rockNormalMap,
+        normalScale: new THREE.Vector2(1.1, 1.1),
+        roughnessMap: textures.rockRoughnessMap,
+        color: 0xffffff,
+        roughness: 1.0,
+        metalness: 0.04,
+      })
+    );
     const bMesh = new THREE.InstancedMesh(bGeo, bMat, BOULDER_COUNT);
     bMesh.castShadow = true;
     bMesh.receiveShadow = true;
@@ -931,7 +1818,7 @@ export function createWorldProps(
       dummy.scale.set(sc * (0.9 + rand() * 0.35), sc * 0.74, sc * (0.9 + rand() * 0.35));
       dummy.updateMatrix();
       bMesh.setMatrixAt(placedB, dummy.matrix);
-      colorTmp.setHex(placedB % 2 === 0 ? 0x9ac3d9 : 0xc7e4f2);
+      colorTmp.setHex(placedB % 2 === 0 ? 0xbce0f2 : 0xe0f2fc);
       bMesh.setColorAt(placedB, colorTmp);
       obstacles.push({ x: px, z: pz, radius: 1.55 * sc, topY: py + 1.85 * sc });
       placedB++;
@@ -1324,21 +2211,25 @@ export function createWorldProps(
     // 4. Metro Park & Riverbank Deciduous Trees
     // =========================================================================
     const TREE_COUNT = 240;
-    const tTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.42, 4.2, 7));
-    tTrunkGeo.translate(0, 2.1, 0);
-    const tCrownGeo = trackGeo(new THREE.IcosahedronGeometry(2.65, 1));
-    tCrownGeo.translate(0, 5.4, 0);
+    const tTrunkGeo = trackGeo(createDeciduousTrunkGeometry(4.2, 0.4, 5.6, 2.55, 4));
+    const tCrownGeo = trackGeo(createDeciduousCanopyGeometry(2.55, 5.6, 4));
 
     const tTrunkMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: textures.barkMap,
-        color: 0x6b4f3a,
-        roughness: 0.92,
+        normalMap: textures.barkNormalMap,
+        normalScale: new THREE.Vector2(1.2, 1.2),
+        roughnessMap: textures.barkRoughnessMap,
+        color: 0xdcc4ae,
+        roughness: 1.0,
       })
     );
     const tCrownMat = trackMat(
       new THREE.MeshStandardMaterial({
+        map: textures.leafClusterMap,
         color: 0xffffff,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
         roughness: 0.82,
       })
     );
@@ -1497,21 +2388,23 @@ export function createWorldProps(
     const PALM_COUNT = 145;
     const palmTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.26, 0.44, 7.6, 7));
     palmTrunkGeo.translate(0, 3.8, 0);
-    const frondGeo = trackGeo(new THREE.ConeGeometry(1.15, 4.2, 5));
-    frondGeo.scale(0.65, 1.0, 0.16);
-    frondGeo.rotateX(Math.PI * 0.6);
-    frondGeo.translate(0, 0.1, 1.9);
+    const frondGeo = trackGeo(createPalmFrondGeometry(4.4, 2.2));
 
     const palmTrunkMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: textures.barkMap,
-        color: 0x9b6b43,
-        roughness: 0.92,
+        normalMap: textures.barkNormalMap,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        roughnessMap: textures.barkRoughnessMap,
+        color: 0xd0a884,
+        roughness: 1.0,
       })
     );
     const palmFrondMat = trackMat(
       new THREE.MeshStandardMaterial({
+        map: textures.pineBranchTintMap,
         color: 0xffffff,
+        alphaTest: 0.26,
         roughness: 0.78,
         side: THREE.DoubleSide,
       })
@@ -1570,13 +2463,16 @@ export function createWorldProps(
     // 3. Red Sandstone Boulders & Hoodoo Spires
     // =========================================================================
     const ROCK_COUNT = 440;
-    const rockGeo = trackGeo(new THREE.DodecahedronGeometry(1.55, 0));
+    const rockGeo = trackGeo(new THREE.DodecahedronGeometry(1.55, 1));
     const rockMat = trackMat(
       new THREE.MeshStandardMaterial({
+        map: textures.rockMap,
+        normalMap: textures.rockNormalMap,
+        normalScale: new THREE.Vector2(1.2, 1.2),
+        roughnessMap: textures.rockRoughnessMap,
         color: 0xffffff,
-        roughness: 0.92,
+        roughness: 1.0,
         metalness: 0.04,
-        flatShading: true,
       })
     );
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, ROCK_COUNT);
@@ -1607,9 +2503,9 @@ export function createWorldProps(
 
       const tone = rand();
       colorTmp.setRGB(
-        0.66 + tone * 0.2,
-        0.28 + tone * 0.16,
-        0.18 + tone * 0.1,
+        0.82 + tone * 0.16,
+        0.4 + tone * 0.18,
+        0.26 + tone * 0.12,
         THREE.SRGBColorSpace
       );
       rocks.setColorAt(placedRocks, colorTmp);
@@ -1677,8 +2573,11 @@ export function createWorldProps(
     const timberMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: textures.woodPlankMap,
-        color: 0xb06c3b,
-        roughness: 0.84,
+        normalMap: textures.woodNormalMap,
+        normalScale: new THREE.Vector2(1.15, 1.15),
+        roughnessMap: textures.woodRoughnessMap,
+        color: 0xd8a87e,
+        roughness: 1.0,
       })
     );
     const metalMat = trackMat(
@@ -1754,31 +2653,31 @@ export function createWorldProps(
   // 1. Multi-Tier Pine Trees across expanded valley
   // =========================================================================
   const PINE_COUNT = 1420;
-  const pineTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.54, 4.4, 7));
-  pineTrunkGeo.translate(0, 2.2, 0);
+  const pineTrunkGeo = trackGeo(createPineTrunkGeometry(11.4, 0.52, 0.09));
 
-  const pineTier1Geo = trackGeo(new THREE.ConeGeometry(2.7, 4.6, 8));
-  pineTier1Geo.translate(0, 4.8, 0);
-
-  const pineTier2Geo = trackGeo(new THREE.ConeGeometry(2.15, 4.0, 8));
-  pineTier2Geo.translate(0, 7.1, 0);
-
-  const pineTier3Geo = trackGeo(new THREE.ConeGeometry(1.5, 3.3, 8));
-  pineTier3Geo.translate(0, 9.2, 0);
+  const pineTier1Geo = trackGeo(createPineTierGeometry(2.8, 4.0, 5.2, 8, false));
+  const pineTier2Geo = trackGeo(createPineTierGeometry(2.2, 3.6, 7.6, 7, false));
+  const pineTier3Geo = trackGeo(createPineTierGeometry(1.55, 3.2, 9.8, 6, true));
 
   const trunkMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.barkMap,
-      color: 0x7a563c,
-      roughness: 0.94,
+      normalMap: textures.barkNormalMap,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: textures.barkRoughnessMap,
+      color: 0xe0c8b0,
+      roughness: 1.0,
       metalness: 0.02,
     })
   );
 
   const foliageMat = trackMat(
     new THREE.MeshStandardMaterial({
+      map: textures.pineBranchMap,
       color: 0xffffff,
-      roughness: 0.86,
+      alphaTest: 0.28,
+      side: THREE.DoubleSide,
+      roughness: 0.82,
       metalness: 0.02,
     })
   );
@@ -1820,12 +2719,12 @@ export function createWorldProps(
     pineT2.setMatrixAt(placedPines, dummy.matrix);
     pineT3.setMatrixAt(placedPines, dummy.matrix);
 
-    const g = 0.28 + rand() * 0.15;
-    colorTmp.setRGB(0.08 + rand() * 0.05, g, 0.12 + rand() * 0.06, THREE.SRGBColorSpace);
+    const shadeBase = 0.78 + rand() * 0.16;
+    colorTmp.setRGB(shadeBase, Math.min(1, shadeBase + 0.08 + rand() * 0.05), shadeBase - 0.04, THREE.SRGBColorSpace);
     pineT1.setColorAt(placedPines, colorTmp);
-    colorTmp.offsetHSL(0, 0.02, 0.025);
-    pineT2.setColorAt(placedPines, colorTmp);
     colorTmp.offsetHSL(0, 0.02, 0.03);
+    pineT2.setColorAt(placedPines, colorTmp);
+    colorTmp.offsetHSL(0, 0.02, 0.04);
     pineT3.setColorAt(placedPines, colorTmp);
 
     obstacles.push({
@@ -1849,10 +2748,8 @@ export function createWorldProps(
   // 2. Meadow Birch / Aspen Trees along Creek Banks & Clearings
   // =========================================================================
   const BIRCH_COUNT = 260;
-  const birchTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.34, 4.8, 7));
-  birchTrunkGeo.translate(0, 2.4, 0);
-  const birchCrownGeo = trackGeo(new THREE.IcosahedronGeometry(2.35, 1));
-  birchCrownGeo.translate(0, 5.5, 0);
+  const birchTrunkGeo = trackGeo(createDeciduousTrunkGeometry(4.8, 0.34, 5.8, 2.35, 4));
+  const birchCrownGeo = trackGeo(createDeciduousCanopyGeometry(2.35, 5.8, 4));
 
   const birchTrunkMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -1862,8 +2759,19 @@ export function createWorldProps(
     })
   );
 
+  const birchLeafMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: textures.leafClusterMap,
+      color: 0xffffff,
+      alphaTest: 0.28,
+      side: THREE.DoubleSide,
+      roughness: 0.82,
+      metalness: 0.02,
+    })
+  );
+
   const birchTrunks = new THREE.InstancedMesh(birchTrunkGeo, birchTrunkMat, BIRCH_COUNT);
-  const birchCrowns = new THREE.InstancedMesh(birchCrownGeo, foliageMat, BIRCH_COUNT);
+  const birchCrowns = new THREE.InstancedMesh(birchCrownGeo, birchLeafMat, BIRCH_COUNT);
   birchTrunks.castShadow = true;
   birchCrowns.castShadow = true;
   birchCrowns.receiveShadow = true;
@@ -1911,13 +2819,16 @@ export function createWorldProps(
   // 3. Mossy Granite Boulders
   // =========================================================================
   const ROCK_COUNT = 440;
-  const rockGeo = trackGeo(new THREE.DodecahedronGeometry(1.45, 0));
+  const rockGeo = trackGeo(new THREE.DodecahedronGeometry(1.45, 1));
   const rockMat = trackMat(
     new THREE.MeshStandardMaterial({
+      map: textures.rockMap,
+      normalMap: textures.rockNormalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: textures.rockRoughnessMap,
       color: 0xffffff,
-      roughness: 0.9,
-      metalness: 0.06,
-      flatShading: true,
+      roughness: 1.0,
+      metalness: 0.05,
     })
   );
   const rocks = new THREE.InstancedMesh(rockGeo, rockMat, ROCK_COUNT);
@@ -1945,8 +2856,8 @@ export function createWorldProps(
     dummy.updateMatrix();
     rocks.setMatrixAt(placedRocks, dummy.matrix);
 
-    const shade = 0.32 + rand() * 0.18;
-    colorTmp.setRGB(shade, shade + (rand() > 0.5 ? 0.03 : 0), shade * 0.95, THREE.SRGBColorSpace);
+    const shade = 0.56 + rand() * 0.24;
+    colorTmp.setRGB(shade, shade + (rand() > 0.5 ? 0.03 : 0), shade * 0.96, THREE.SRGBColorSpace);
     rocks.setColorAt(placedRocks, colorTmp);
 
     obstacles.push({
@@ -1976,8 +2887,11 @@ export function createWorldProps(
   const cabinWoodMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.woodPlankMap,
-      color: 0xb67b4b,
-      roughness: 0.82,
+      normalMap: textures.woodNormalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: textures.woodRoughnessMap,
+      color: 0xdcc0a2,
+      roughness: 1.0,
     })
   );
   const roofMat = trackMat(
@@ -1988,9 +2902,12 @@ export function createWorldProps(
   );
   const stoneMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x70757a,
-      roughness: 0.9,
-      flatShading: true,
+      map: textures.rockMap,
+      normalMap: textures.rockNormalMap,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughnessMap: textures.rockRoughnessMap,
+      color: 0xa4a8ad,
+      roughness: 1.0,
     })
   );
   const lanternMat = trackMat(
@@ -2228,8 +3145,11 @@ export function createWorldProps(
   const crateMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.woodPlankMap,
-      color: 0xe3a857,
-      roughness: 0.78,
+      normalMap: textures.woodNormalMap,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughnessMap: textures.woodRoughnessMap,
+      color: 0xf0c27d,
+      roughness: 1.0,
       metalness: 0.04,
     })
   );
@@ -2334,18 +3254,29 @@ export function createWorldProps(
   };
 
   // Curated playful starter clusters near spawn + along trails & ramps
-  const smashSpots: { x: number; z: number; kind: SmashableKind }[] = [
-    { x: -7, z: -6, kind: 'cone' },
-    { x: -5, z: -8, kind: 'cone' },
-    { x: -3, z: -10, kind: 'cone' },
-    { x: 9, z: -8, kind: 'crate' },
-    { x: 10.6, z: -8.3, kind: 'crate' },
-    { x: 9.8, z: -9.8, kind: 'crate' },
-    { x: -16, z: 10, kind: isCity ? 'cone' : 'hay' },
-    { x: -18, z: 11.4, kind: isCity ? 'crate' : 'hay' },
-    { x: 16, z: -20, kind: 'cone' },
-    { x: 20, z: -22, kind: 'crate' },
-  ];
+  const smashSpots: { x: number; z: number; kind: SmashableKind }[] = isVillage
+    ? [
+        { x: 64, z: -60, kind: 'hay' },
+        { x: 66, z: -62, kind: 'hay' },
+        { x: 90, z: -56, kind: 'cone' },
+        { x: 94, z: -56, kind: 'cone' },
+        { x: -64, z: -60, kind: 'crate' },
+        { x: -66, z: -62, kind: 'crate' },
+        { x: 222, z: -214, kind: 'hay' },
+        { x: 226, z: -212, kind: 'hay' },
+      ]
+    : [
+        { x: -7, z: -6, kind: 'cone' },
+        { x: -5, z: -8, kind: 'cone' },
+        { x: -3, z: -10, kind: 'cone' },
+        { x: 9, z: -8, kind: 'crate' },
+        { x: 10.6, z: -8.3, kind: 'crate' },
+        { x: 9.8, z: -9.8, kind: 'crate' },
+        { x: -16, z: 10, kind: isCity ? 'cone' : 'hay' },
+        { x: -18, z: 11.4, kind: isCity ? 'crate' : 'hay' },
+        { x: 16, z: -20, kind: 'cone' },
+        { x: 20, z: -22, kind: 'crate' },
+      ];
 
   const kinds: SmashableKind[] = isCity ? ['cone', 'crate', 'cone'] : ['crate', 'hay', 'cone'];
   const extraSmash = isGrand ? 44 : 36;
@@ -2364,6 +3295,7 @@ export function createWorldProps(
         sz = Math.sin(angle) * dist;
       }
       if (creekSignedDistance(sx, sz, mapId) < 16) continue;
+      if (isVillage && villageRoadDistance(sx, sz) < 14) continue;
       const sy = groundHeightAt(sx, sz, mapId);
       if (sy < WATER_LEVEL + 0.5 || sy > (isGrand ? 24 : 16)) continue;
       if (sampleBoostPadAt(sx, sz, mapId)) continue;
@@ -2377,7 +3309,7 @@ export function createWorldProps(
   smashSpots
     .filter((sp) => !sampleBoostPadAt(sp.x, sp.z, mapId))
     .forEach((sp, idx) => {
-    const sy = surfaceHeightAt(sp.x, sp.z);
+    const sy = surfaceHeightAt(sp.x, sp.z, mapId);
     const propGroup = buildSmashableMesh(sp.kind);
     propGroup.position.set(sp.x, sy, sp.z);
     propGroup.rotation.y = rand() * Math.PI * 2;
@@ -2613,7 +3545,16 @@ export function createWorldProps(
         { x: -120, z: 158 },  // Grand Canal
         { x: 180, z: 188 },
       ]
-    : isCity
+    : isVillage
+      ? [
+          { x: -45, z: 146 },
+          { x: 52, z: 158 },
+          { x: 242, z: 204 },
+          { x: 254, z: 214 },
+          { x: -118, z: 142 },
+          { x: 112, z: 162 },
+        ]
+      : isCity
       ? [
           { x: 242, z: 188 },
           { x: 256, z: 204 },
@@ -2819,6 +3760,9 @@ export function createWorldProps(
 
       if (cityBuildingMat) {
         cityBuildingMat.emissiveIntensity = isStarlight ? 1.05 : 0.14;
+      }
+      if (villageWindowMat) {
+        villageWindowMat.emissiveIntensity = isStarlight ? 1.35 : 0.2;
       }
       if (cityLampHeadMat) {
         cityLampHeadMat.emissiveIntensity = isStarlight ? 1.85 : 0.45;

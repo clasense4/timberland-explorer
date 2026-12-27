@@ -115,6 +115,7 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
     const isCanyon = mapId === 'canyon';
     const isCity = mapId === 'city';
     const isIce = mapId === 'ice';
+    const isVillage = mapId === 'village';
     const isGrand = mapId === 'grand';
     for (let py = 0; py < dims.canvasH; py++) {
       const wz = -dims.halfZ + (py / dims.canvasH) * dims.spanZ;
@@ -127,9 +128,9 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
         const creekD = creekSignedDistance(wx, wz, mapId);
         const trail = trailFactorAt(wx, wz, mapId);
 
-        let r = isIce ? 222 : isCity ? 148 : isCanyon ? 222 : 64;
-        let g = isIce ? 240 : isCity ? 158 : isCanyon ? 174 : 128;
-        let b = isIce ? 252 : isCity ? 172 : isCanyon ? 118 : 64;
+        let r = isIce ? 222 : isCity ? 148 : isCanyon ? 222 : isVillage ? 88 : 64;
+        let g = isIce ? 240 : isCity ? 158 : isCanyon ? 174 : isVillage ? 158 : 128;
+        let b = isIce ? 252 : isCity ? 172 : isCanyon ? 118 : isVillage ? 76 : 64;
 
         if (isGrand) {
           const w = getGrandBiomeWeights(wx, wz);
@@ -156,6 +157,28 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
           r = isIce ? 46 : isCity ? 43 : isCanyon ? 45 : 52;
           g = isIce ? 170 : isCity ? 149 : isCanyon ? 204 : 180;
           b = isIce ? 220 : isCity ? 196 : isCanyon ? 190 : 220;
+        } else if (isVillage) {
+          if (Math.abs(wx) <= 58 && wz >= -146 && wz <= -16 && Math.abs(wx) > 10) {
+            r = 202;
+            g = 188;
+            b = 160;
+          } else if (trail > 0.24) {
+            r = 54;
+            g = 62;
+            b = 74;
+          } else if (Math.hypot(wx - 245, wz + 240) < 62) {
+            r = 216;
+            g = 180;
+            b = 84;
+          } else if (h > 20 || rDist > WORLD_RADIUS) {
+            r = 114;
+            g = 124;
+            b = 120;
+          } else if (h > 9) {
+            r = 66;
+            g = 124;
+            b = 60;
+          }
         } else if (isIce) {
           if (trail > 0.28) {
             r = 94;
@@ -446,13 +469,15 @@ export const BigMapModal: React.FC<BigMapModalProps> = ({
             <h2 className="font-display text-sm font-bold text-white sm:text-base">
               {mapId === 'grand'
                 ? 'Grand Frontier Map'
-                : mapId === 'ice'
-                  ? 'Frostbite Glacier Map'
-                  : mapId === 'city'
-                    ? 'Metro Skyline Map'
-                    : mapId === 'canyon'
-                      ? 'Red Rock Canyon Map'
-                      : 'Timberland Valley Map'}
+                : mapId === 'village'
+                  ? 'Maplebrook Village Map'
+                  : mapId === 'ice'
+                    ? 'Frostbite Glacier Map'
+                    : mapId === 'city'
+                      ? 'Metro Skyline Map'
+                      : mapId === 'canyon'
+                        ? 'Red Rock Canyon Map'
+                        : 'Timberland Valley Map'}
             </h2>
             <p className="text-[11px] text-amber-200 sm:text-xs">
               {uncollectedStars.length === 0

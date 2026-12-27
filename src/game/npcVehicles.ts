@@ -8,6 +8,7 @@ import {
 } from './terrain';
 import type { ProceduralTextureSet } from './textures';
 import type { MapId, ObstacleCircle } from './types';
+import { VILLAGE_LANE_OFFSET, buildVillageRoadLoop } from './villageRoads';
 
 export type NpcRole = 'traffic' | 'friend';
 export type NpcStyle = 'sedan' | 'pickup' | 'van' | 'buddyTruck' | 'buddyBuggy';
@@ -98,6 +99,60 @@ function buildEllipseRoute(rx: number, rz: number, segments: number, waveAmp = 0
 }
 
 function getTrafficRoutes(mapId: MapId): { pts: Waypoint[]; speed: number; count: number; laneOffset: number }[] {
+  if (mapId === 'village') {
+    // Inner Town Square loop (passes directly along Main Street & High Street!)
+    const mainLoop = buildVillageRoadLoop(
+      [
+        { x: -160, z: -160 },
+        { x: 160, z: -160 },
+        { x: 160, z: 0 },
+        { x: 0, z: 0 },
+        { x: -160, z: 0 },
+      ],
+      22,
+      6.0
+    );
+    // Main Street River Crossing Loop (crosses Willow Creek over real stone bridges at x=0 and x=160)
+    const eastBridgeLoop = buildVillageRoadLoop(
+      [
+        { x: 0, z: -160 },
+        { x: 160, z: -160 },
+        { x: 160, z: 280 },
+        { x: 0, z: 280 },
+      ],
+      22,
+      6.0
+    );
+    // West Village & Orchard Loop (crosses Willow Creek over bridges at x=-320 and x=0)
+    const westLoop = buildVillageRoadLoop(
+      [
+        { x: -320, z: -160 },
+        { x: 0, z: -160 },
+        { x: 0, z: 280 },
+        { x: -320, z: 280 },
+      ],
+      24,
+      6.0
+    );
+    // Outer Country Ring Road connecting Windmill Farm, North Meadow & South Crossing
+    const outerRing = buildVillageRoadLoop(
+      [
+        { x: -320, z: -320 },
+        { x: 320, z: -320 },
+        { x: 320, z: 280 },
+        { x: -320, z: 280 },
+      ],
+      26,
+      6.0
+    );
+    return [
+      { pts: mainLoop, speed: 13.5, count: 4, laneOffset: VILLAGE_LANE_OFFSET },
+      { pts: eastBridgeLoop, speed: 14.5, count: 4, laneOffset: VILLAGE_LANE_OFFSET },
+      { pts: westLoop, speed: 14.0, count: 4, laneOffset: VILLAGE_LANE_OFFSET },
+      { pts: outerRing, speed: 16.5, count: 6, laneOffset: VILLAGE_LANE_OFFSET },
+    ];
+  }
+
   if (mapId === 'grand') {
     const beltway: Waypoint[] = [
       { x: -660, z: -480 },
@@ -257,7 +312,64 @@ function getTrafficRoutes(mapId: MapId): { pts: Waypoint[]; speed: number; count
   ];
 }
 
-function getFriendRoutes(mapId: MapId): { pts: Waypoint[]; speed: number; style: NpcStyle; color: number; accent: number }[] {
+function getFriendRoutes(mapId: MapId): { pts: Waypoint[]; speed: number; style: NpcStyle; color: number; accent: number; laneOffset?: number }[] {
+  if (mapId === 'village') {
+    // Roaming buddies strictly follow the real paved village road lanes until honked at!
+    return [
+      {
+        pts: buildVillageRoadLoop(
+          [
+            { x: 0, z: 0 },
+            { x: 0, z: -160 },
+            { x: 160, z: -160 },
+            { x: 160, z: 0 },
+          ],
+          20,
+          5.5
+        ),
+        speed: 14.5,
+        style: 'buddyTruck',
+        color: 0x06b6d4,
+        accent: 0xfde047,
+        laneOffset: VILLAGE_LANE_OFFSET,
+      },
+      {
+        pts: buildVillageRoadLoop(
+          [
+            { x: -160, z: 0 },
+            { x: 0, z: 0 },
+            { x: 0, z: 280 },
+            { x: -160, z: 280 },
+          ],
+          22,
+          5.5
+        ),
+        speed: 15.0,
+        style: 'buddyBuggy',
+        color: 0x84cc16,
+        accent: 0xffffff,
+        laneOffset: VILLAGE_LANE_OFFSET,
+      },
+      {
+        pts: buildVillageRoadLoop(
+          [
+            { x: 0, z: -320 },
+            { x: 320, z: -320 },
+            { x: 320, z: 0 },
+            { x: 0, z: 0 },
+          ],
+          24,
+          5.5
+        ),
+        speed: 16.0,
+        style: 'buddyBuggy',
+        color: 0xec4899,
+        accent: 0xfde047,
+        laneOffset: VILLAGE_LANE_OFFSET,
+      },
+    ];
+  }
+
   if (mapId === 'ice') {
     return [
       {
@@ -813,7 +925,8 @@ export function createNpcTrafficRig(
   friendRoutes.forEach((fr, idx) => {
     const built = buildMesh(fr.style, fr.color, fr.accent, true);
     const startIdx = Math.floor((idx / friendRoutes.length) * fr.pts.length) % fr.pts.length;
-    const start = sampleWaypointPos(fr.pts, startIdx, 1, 0);
+    const laneOff = fr.laneOffset ?? 0;
+    const start = sampleWaypointPos(fr.pts, startIdx, 1, laneOff);
     const sy = surfaceHeightAt(start.x, start.z, mapId, 12);
     built.root.position.set(start.x, sy, start.z);
     built.root.rotation.y = start.yaw;
@@ -836,7 +949,7 @@ export function createNpcTrafficRig(
       route: fr.pts,
       routeIndex: (startIdx + 1) % fr.pts.length,
       routeDir: 1,
-      laneOffset: 0,
+      laneOffset: laneOff,
       following: false,
       followTimer: 0,
       followOffsetX: side * (8.5 + (idx % 3) * 3.5),
@@ -969,23 +1082,39 @@ export function createNpcTrafficRig(
         targetX = wp.x;
         targetZ = wp.z;
         const dWp = Math.hypot(targetX - v.x, targetZ - v.z);
-        const reachDist = v.role === 'traffic' ? 14 : 18;
+        const reachDist = mapId === 'village' ? 8.5 : v.role === 'traffic' ? 14 : 18;
         if (dWp < reachDist) {
           v.routeIndex = (v.routeIndex + v.routeDir + v.route.length) % v.route.length;
         }
 
         // Traffic politely slows when player is right ahead in their path
-        if (v.role === 'traffic') {
+        if (v.role === 'traffic' || (mapId === 'village' && !v.following)) {
           const vFx = -Math.sin(v.yaw);
           const vFz = -Math.cos(v.yaw);
           const dxP = playerX - v.x;
           const dzP = playerZ - v.z;
           const ahead = dxP * vFx + dzP * vFz;
           const side = Math.abs(dxP * vFz - dzP * vFx);
-          if (ahead > 2 && ahead < 18 && side < 6.5) {
+          if (ahead > 2 && ahead < 18 && side < 6.0) {
             desiredSpeed = 0;
           } else if (v.yieldTimer > 0) {
             desiredSpeed = v.baseSpeed * 0.35;
+          }
+
+          // Gentle same-lane car spacing on village roads so AI never clips into each other
+          if (mapId === 'village' && desiredSpeed > 0) {
+            for (let j = 0; j < vehicles.length; j++) {
+              if (j === i) continue;
+              const other = vehicles[j];
+              if (other.role === 'friend' && !friendsEnabled) continue;
+              const odx = other.x - v.x;
+              const odz = other.z - v.z;
+              const oAhead = odx * vFx + odz * vFz;
+              const oSide = Math.abs(odx * vFz - odz * vFx);
+              if (oAhead > 1.5 && oAhead < 13.5 && oSide < 3.4) {
+                desiredSpeed = Math.min(desiredSpeed, oAhead < 7.5 ? 0 : other.speed * 0.75);
+              }
+            }
           }
         }
       }
@@ -996,10 +1125,15 @@ export function createNpcTrafficRig(
       if (tDist > 1.2) {
         const desiredYaw = Math.atan2(-tx, -tz);
         const angleErr = normalizeAngle(desiredYaw - v.yaw);
-        const maxTurn = (v.role === 'friend' && v.following ? 3.2 : 2.35) * dt;
+        const maxTurn =
+          (v.role === 'friend' && v.following
+            ? 3.2
+            : mapId === 'village'
+              ? 3.8
+              : 2.35) * dt;
         v.yaw += Math.max(-maxTurn, Math.min(maxTurn, angleErr));
         // Slow down cleanly on tight corners
-        desiredSpeed *= Math.max(0.45, 1 - Math.abs(angleErr) * 0.35);
+        desiredSpeed *= Math.max(0.42, 1 - Math.abs(angleErr) * 0.38);
       }
 
       v.speed = THREE.MathUtils.lerp(v.speed, desiredSpeed, Math.min(1, dt * 3.8));

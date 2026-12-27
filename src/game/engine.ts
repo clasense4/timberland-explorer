@@ -445,8 +445,48 @@ const ICE_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
   },
 };
 
+const VILLAGE_SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
+  morning: {
+    bg: 0x8ec9f2,
+    fog: 0xd9eef7,
+    fogDensity: 0.00125,
+    sunColor: 0xfff5de,
+    sunIntensity: 2.3,
+    sunPos: [98, 118, 62],
+    hemiSky: 0xb7e4ff,
+    hemiGround: 0x5c7d48,
+    hemiIntensity: 0.96,
+    isNight: false,
+  },
+  sunset: {
+    bg: 0xf09c68,
+    fog: 0xe6a77e,
+    fogDensity: 0.00155,
+    sunColor: 0xffc082,
+    sunIntensity: 2.35,
+    sunPos: [-122, 38, -68],
+    hemiSky: 0xffd0aa,
+    hemiGround: 0x4b5540,
+    hemiIntensity: 0.86,
+    isNight: false,
+  },
+  starlight: {
+    bg: 0x0d1a2e,
+    fog: 0x13243b,
+    fogDensity: 0.0016,
+    sunColor: 0xb3d1ff,
+    sunIntensity: 1.08,
+    sunPos: [62, 104, -70],
+    hemiSky: 0x4d73b3,
+    hemiGround: 0x263529,
+    hemiIntensity: 0.72,
+    isNight: true,
+  },
+};
+
 function getSkyPreset(mapId: MapId, timeOfDay: TimeOfDay): SkyPreset {
   if (mapId === 'grand') return GRAND_SKY_PRESETS[timeOfDay];
+  if (mapId === 'village') return VILLAGE_SKY_PRESETS[timeOfDay];
   if (mapId === 'ice') return ICE_SKY_PRESETS[timeOfDay];
   if (mapId === 'canyon') return CANYON_SKY_PRESETS[timeOfDay];
   if (mapId === 'city') return CITY_SKY_PRESETS[timeOfDay];
@@ -1289,8 +1329,8 @@ export class MonsterTruckGameEngine {
   }
 
   private resetSoccerBall(): void {
-    const bx = -10.5;
-    const bz = -2.0;
+    const bx = this.mapId === 'village' ? -18.5 : -10.5;
+    const bz = this.mapId === 'village' ? -28.0 : -2.0;
     const by = surfaceHeightAt(bx, bz, this.mapId) + this.ballRadius;
     this.ballPos.set(bx, by, bz);
     this.ballVel.set(0, 0, 0);
@@ -1933,6 +1973,10 @@ export class MonsterTruckGameEngine {
       p.r = 0.9;
       p.g = 0.96;
       p.b = 1.0;
+    } else if (this.mapId === 'village') {
+      p.r = 0.78;
+      p.g = 0.74;
+      p.b = 0.64;
     } else if (this.mapId === 'city') {
       p.r = 0.72;
       p.g = 0.74;
@@ -3363,13 +3407,15 @@ export class MonsterTruckGameEngine {
     const biomeWeights =
       this.mapId === 'grand'
         ? getGrandBiomeWeights(this.pos.x, this.pos.z)
-        : this.mapId === 'ice'
-          ? { wood: 0, desert: 0, city: 0, ice: 1 }
-          : this.mapId === 'canyon'
-            ? { wood: 0, desert: 1, city: 0, ice: 0 }
-            : this.mapId === 'city'
-              ? { wood: 0, desert: 0, city: 1, ice: 0 }
-              : { wood: 1, desert: 0, city: 0, ice: 0 };
+        : this.mapId === 'village'
+          ? { wood: 0.65, desert: 0, city: 0.35, ice: 0 }
+          : this.mapId === 'ice'
+            ? { wood: 0, desert: 0, city: 0, ice: 1 }
+            : this.mapId === 'canyon'
+              ? { wood: 0, desert: 1, city: 0, ice: 0 }
+              : this.mapId === 'city'
+                ? { wood: 0, desert: 0, city: 1, ice: 0 }
+                : { wood: 1, desert: 0, city: 0, ice: 0 };
     this.audio.updateBiomeAmbience(dt, elapsed, biomeWeights, this.timeOfDay === 'starlight');
 
     if (!this.photoMode) {
