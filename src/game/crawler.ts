@@ -32,7 +32,11 @@ export function createRockCrawler(
   const paintMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: startColor.hex,
-      roughness: 0.34,
+      map: textures.carPaintNoiseMap,
+      normalMap: textures.carPaintNormalMap,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      roughnessMap: textures.carPaintRoughnessMap,
+      roughness: 1.0,
       metalness: 0.28,
       clearcoat: 0.72,
       clearcoatRoughness: 0.16,
@@ -42,14 +46,21 @@ export function createRockCrawler(
   const accentMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: startColor.accentHex,
-      roughness: 0.38,
+      map: textures.carPaintNoiseMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.2, 0.2),
+      roughnessMap: textures.carPaintRoughnessMap,
+      roughness: 1.0,
       metalness: 0.42,
     })
   );
 
   const armorMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x1d2228,
+      color: 0x22272e,
+      map: textures.chassisNoiseMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.38, 0.38),
       roughness: 0.82,
       metalness: 0.22,
     })
@@ -79,6 +90,8 @@ export function createRockCrawler(
     new THREE.MeshStandardMaterial({
       color: 0x1b1d21,
       map: textures.tireTreadMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.5, 0.5),
       roughness: 0.92,
       metalness: 0.03,
     })

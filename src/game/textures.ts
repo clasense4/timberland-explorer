@@ -8,6 +8,13 @@ import foliagePineUrl from '../assets/images/foliage_pine_branch_1798408331210.j
 
 export interface ProceduralTextureSet {
   terrainDetailMap: THREE.CanvasTexture;
+  terrainNormalMap: THREE.CanvasTexture;
+  terrainRoughnessMap: THREE.CanvasTexture;
+  carPaintNoiseMap: THREE.CanvasTexture;
+  carPaintNormalMap: THREE.CanvasTexture;
+  carPaintRoughnessMap: THREE.CanvasTexture;
+  chassisNoiseMap: THREE.CanvasTexture;
+  chassisNormalMap: THREE.CanvasTexture;
   tireTreadMap: THREE.CanvasTexture;
   woodPlankMap: THREE.CanvasTexture;
   woodNormalMap: THREE.CanvasTexture;
@@ -493,26 +500,239 @@ function loadImage(url: string, onLoad: (img: HTMLImageElement) => void): void {
 export function createProceduralTextures(maxAnisotropy: number): ProceduralTextureSet {
   let disposed = false;
 
-  // 1. Subtle organic grass/earth detail texture for terrain
+  // Deterministic tileable integer hash for seamless periodic value noise
+  const hash2 = (x: number, y: number, period: number, seed: number): number => {
+    const px = ((x % period) + period) % period;
+    const py = ((y % period) + period) % period;
+    let h = Math.imul(px, 374761393) ^ Math.imul(py, 668265263) ^ Math.imul(seed, 1442695041);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  };
+
+  const smoothstep01 = (t: number): number => t * t * (3 - 2 * t);
+
+  const samplePeriodicNoise = (u: number, v: number, period: number, seed: number): number => {
+    const gx = u * period;
+    const gy = v * period;
+    const ix = Math.floor(gx);
+    const iy = Math.floor(gy);
+    const fx = smoothstep01(gx - ix);
+    const fy = smoothstep01(gy - iy);
+
+    const v00 = hash2(ix, iy, period, seed);
+    const v10 = hash2(ix + 1, iy, period, seed);
+    const v01 = hash2(ix, iy + 1, period, seed);
+    const v11 = hash2(ix + 1, iy + 1, period, seed);
+
+    const top = v00 + (v10 - v00) * fx;
+    const bot = v01 + (v11 - v01) * fx;
+    return top + (bot - top) * fy;
+  };
+
+  const buildHeightfieldNormalCanvas = (
+    heights: Float32Array,
+    size: number,
+    strength: number
+  ): HTMLCanvasElement => {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d')!;
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    const at = (x: number, y: number) => heights[(((y % size) + size) % size) * size + (((x % size) + size) % size)];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - (at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1))) * strength;
+        const dy = (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - (at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1))) * strength;
+        const inv = 1 / Math.hypot(dx, dy, 1);
+        const i = (y * size + x) * 4;
+        d[i] = Math.round(((-dx * inv) * 0.5 + 0.5) * 255);
+        d[i + 1] = Math.round(((-dy * inv) * 0.5 + 0.5) * 255);
+        d[i + 2] = Math.round(((1 * inv) * 0.5 + 0.5) * 255);
+        d[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+  };
+
+  // 1. Multi-octave seamless procedural fBM noise for terrain ground (albedo + normal + roughness)
+  const gSize = 256;
+  const gHeights = new Float32Array(gSize * gSize);
   const terrainCanvas = document.createElement('canvas');
-  terrainCanvas.width = 256;
-  terrainCanvas.height = 256;
+  terrainCanvas.width = gSize;
+  terrainCanvas.height = gSize;
   const tCtx = terrainCanvas.getContext('2d')!;
-  tCtx.fillStyle = '#e5e5e5';
-  tCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 4800; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const shade = 205 + Math.floor(Math.random() * 48);
-    tCtx.fillStyle = `rgb(${shade},${shade},${shade})`;
-    tCtx.fillRect(x, y, 2, 2);
+  const tImg = tCtx.createImageData(gSize, gSize);
+  const tData = tImg.data;
+
+  const terrainRoughCanvas = document.createElement('canvas');
+  terrainRoughCanvas.width = gSize;
+  terrainRoughCanvas.height = gSize;
+  const trCtx = terrainRoughCanvas.getContext('2d')!;
+  const trImg = trCtx.createImageData(gSize, gSize);
+  const trData = trImg.data;
+
+  for (let y = 0; y < gSize; y++) {
+    const v = y / gSize;
+    for (let x = 0; x < gSize; x++) {
+      const u = x / gSize;
+      // 4-octave periodic fBM + high-freq soil/pebble grit
+      const n1 = samplePeriodicNoise(u, v, 8, 101);
+      const n2 = samplePeriodicNoise(u, v, 16, 202);
+      const n3 = samplePeriodicNoise(u, v, 32, 303);
+      const n4 = samplePeriodicNoise(u, v, 64, 404);
+      const grit = hash2(x, y, gSize, 505);
+      const h = n1 * 0.42 + n2 * 0.28 + n3 * 0.16 + n4 * 0.08 + grit * 0.06;
+      const idx = y * gSize + x;
+      gHeights[idx] = h;
+
+      // Gentle luminance range preserves vertex colors across all biomes while adding rich organic mottling
+      const albedoVal = Math.round((0.78 + h * 0.26) * 255);
+      const p = idx * 4;
+      tData[p] = Math.min(255, albedoVal);
+      tData[p + 1] = Math.min(255, albedoVal);
+      tData[p + 2] = Math.min(255, Math.round(albedoVal * 0.985));
+      tData[p + 3] = 255;
+
+      // Low crevices rougher (0.98), exposed pebbles/grass ridges slightly softer (0.76)
+      const rv = Math.round((0.98 - h * 0.22) * 255);
+      trData[p] = rv;
+      trData[p + 1] = rv;
+      trData[p + 2] = rv;
+      trData[p + 3] = 255;
+    }
   }
+  tCtx.putImageData(tImg, 0, 0);
+  trCtx.putImageData(trImg, 0, 0);
+  const terrainNormalCanvas = buildHeightfieldNormalCanvas(gHeights, gSize, 2.2);
+
   const terrainDetailMap = new THREE.CanvasTexture(terrainCanvas);
   terrainDetailMap.wrapS = THREE.RepeatWrapping;
   terrainDetailMap.wrapT = THREE.RepeatWrapping;
-  terrainDetailMap.repeat.set(36, 36);
+  terrainDetailMap.repeat.set(64, 64);
   terrainDetailMap.colorSpace = THREE.SRGBColorSpace;
   terrainDetailMap.anisotropy = maxAnisotropy;
+
+  const terrainNormalMap = new THREE.CanvasTexture(terrainNormalCanvas);
+  terrainNormalMap.wrapS = THREE.RepeatWrapping;
+  terrainNormalMap.wrapT = THREE.RepeatWrapping;
+  terrainNormalMap.repeat.set(64, 64);
+  terrainNormalMap.anisotropy = maxAnisotropy;
+
+  const terrainRoughnessMap = new THREE.CanvasTexture(terrainRoughCanvas);
+  terrainRoughnessMap.wrapS = THREE.RepeatWrapping;
+  terrainRoughnessMap.wrapT = THREE.RepeatWrapping;
+  terrainRoughnessMap.repeat.set(64, 64);
+
+  // 1b. Procedural automotive paint metallic-flake & subtle clearcoat wear noise
+  const cSize = 256;
+  const paintHeights = new Float32Array(cSize * cSize);
+  const paintCanvas = document.createElement('canvas');
+  paintCanvas.width = cSize;
+  paintCanvas.height = cSize;
+  const pntCtx = paintCanvas.getContext('2d')!;
+  const pntImg = pntCtx.createImageData(cSize, cSize);
+  const pntData = pntImg.data;
+
+  const paintRoughCanvas = document.createElement('canvas');
+  paintRoughCanvas.width = cSize;
+  paintRoughCanvas.height = cSize;
+  const prCtx = paintRoughCanvas.getContext('2d')!;
+  const prImg = prCtx.createImageData(cSize, cSize);
+  const prData = prImg.data;
+
+  for (let y = 0; y < cSize; y++) {
+    const v = y / cSize;
+    for (let x = 0; x < cSize; x++) {
+      const u = x / cSize;
+      const macro = samplePeriodicNoise(u, v, 6, 701);
+      const mid = samplePeriodicNoise(u, v, 18, 709);
+      const flake = hash2(x, y, cSize, 733);
+      const micro = macro * 0.45 + mid * 0.35 + flake * 0.2;
+      const idx = y * cSize + x;
+      paintHeights[idx] = macro * 0.3 + mid * 0.3 + flake * 0.4;
+
+      // Bright subtle flake range (224..255) keeps vehicle colors vibrant while breaking flat shading
+      const av = Math.round(224 + micro * 31);
+      const p = idx * 4;
+      pntData[p] = av;
+      pntData[p + 1] = av;
+      pntData[p + 2] = Math.min(255, av + (flake > 0.86 ? 4 : 0));
+      pntData[p + 3] = 255;
+
+      // Subtle glossy paint roughness breakup (0.16..0.34)
+      const rv = Math.round((0.16 + (1 - micro) * 0.18) * 255);
+      prData[p] = rv;
+      prData[p + 1] = rv;
+      prData[p + 2] = rv;
+      prData[p + 3] = 255;
+    }
+  }
+  pntCtx.putImageData(pntImg, 0, 0);
+  prCtx.putImageData(prImg, 0, 0);
+  const paintNormalCanvas = buildHeightfieldNormalCanvas(paintHeights, cSize, 1.4);
+
+  const carPaintNoiseMap = new THREE.CanvasTexture(paintCanvas);
+  carPaintNoiseMap.wrapS = THREE.RepeatWrapping;
+  carPaintNoiseMap.wrapT = THREE.RepeatWrapping;
+  carPaintNoiseMap.repeat.set(3, 3);
+  carPaintNoiseMap.colorSpace = THREE.SRGBColorSpace;
+  carPaintNoiseMap.anisotropy = maxAnisotropy;
+
+  const carPaintNormalMap = new THREE.CanvasTexture(paintNormalCanvas);
+  carPaintNormalMap.wrapS = THREE.RepeatWrapping;
+  carPaintNormalMap.wrapT = THREE.RepeatWrapping;
+  carPaintNormalMap.repeat.set(3, 3);
+  carPaintNormalMap.anisotropy = maxAnisotropy;
+
+  const carPaintRoughnessMap = new THREE.CanvasTexture(paintRoughCanvas);
+  carPaintRoughnessMap.wrapS = THREE.RepeatWrapping;
+  carPaintRoughnessMap.wrapT = THREE.RepeatWrapping;
+  carPaintRoughnessMap.repeat.set(3, 3);
+
+  // 1c. Sandblasted powder-coat & rubber micro-grit noise for frames, cages, armor & tires
+  const chHeights = new Float32Array(cSize * cSize);
+  const chCanvas = document.createElement('canvas');
+  chCanvas.width = cSize;
+  chCanvas.height = cSize;
+  const chCtx = chCanvas.getContext('2d')!;
+  const chImg = chCtx.createImageData(cSize, cSize);
+  const chData = chImg.data;
+  for (let y = 0; y < cSize; y++) {
+    const v = y / cSize;
+    for (let x = 0; x < cSize; x++) {
+      const u = x / cSize;
+      const n1 = samplePeriodicNoise(u, v, 10, 811);
+      const n2 = samplePeriodicNoise(u, v, 28, 829);
+      const grit = hash2(x, y, cSize, 853);
+      const h = n1 * 0.3 + n2 * 0.3 + grit * 0.4;
+      const idx = y * cSize + x;
+      chHeights[idx] = h;
+      const av = Math.round(186 + h * 69);
+      const p = idx * 4;
+      chData[p] = av;
+      chData[p + 1] = av;
+      chData[p + 2] = av;
+      chData[p + 3] = 255;
+    }
+  }
+  chCtx.putImageData(chImg, 0, 0);
+  const chNormalCanvas = buildHeightfieldNormalCanvas(chHeights, cSize, 2.1);
+
+  const chassisNoiseMap = new THREE.CanvasTexture(chCanvas);
+  chassisNoiseMap.wrapS = THREE.RepeatWrapping;
+  chassisNoiseMap.wrapT = THREE.RepeatWrapping;
+  chassisNoiseMap.repeat.set(3, 3);
+  chassisNoiseMap.colorSpace = THREE.SRGBColorSpace;
+  chassisNoiseMap.anisotropy = maxAnisotropy;
+
+  const chassisNormalMap = new THREE.CanvasTexture(chNormalCanvas);
+  chassisNormalMap.wrapS = THREE.RepeatWrapping;
+  chassisNormalMap.wrapT = THREE.RepeatWrapping;
+  chassisNormalMap.repeat.set(3, 3);
+  chassisNormalMap.anisotropy = maxAnisotropy;
 
   // 2. Monster truck deep chevron tire tread albedo texture
   const tireCanvas = document.createElement('canvas');
@@ -849,6 +1069,13 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
 
   return {
     terrainDetailMap,
+    terrainNormalMap,
+    terrainRoughnessMap,
+    carPaintNoiseMap,
+    carPaintNormalMap,
+    carPaintRoughnessMap,
+    chassisNoiseMap,
+    chassisNormalMap,
     tireTreadMap,
     woodPlankMap,
     woodNormalMap,
@@ -871,6 +1098,13 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     dispose: () => {
       disposed = true;
       terrainDetailMap.dispose();
+      terrainNormalMap.dispose();
+      terrainRoughnessMap.dispose();
+      carPaintNoiseMap.dispose();
+      carPaintNormalMap.dispose();
+      carPaintRoughnessMap.dispose();
+      chassisNoiseMap.dispose();
+      chassisNormalMap.dispose();
       tireTreadMap.dispose();
       woodPlankMap.dispose();
       woodNormalMap.dispose();

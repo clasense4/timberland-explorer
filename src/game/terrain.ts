@@ -1444,12 +1444,19 @@ export function createTerrainAndWater(
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
-  textures.terrainDetailMap.repeat.set(isGrand ? 148 : 108, isGrand ? 116 : 108);
+  const repX = isGrand ? 84 : 64;
+  const repY = isGrand ? 68 : 64;
+  textures.terrainDetailMap.repeat.set(repX, repY);
+  textures.terrainNormalMap.repeat.set(repX, repY);
+  textures.terrainRoughnessMap.repeat.set(repX, repY);
 
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: textures.terrainDetailMap,
-    roughness: isCity ? 0.88 : isCanyon ? 0.95 : isGrand ? 0.88 : 0.92,
+    normalMap: textures.terrainNormalMap,
+    normalScale: new THREE.Vector2(isCity ? 0.55 : isIce ? 0.65 : 0.95, isCity ? 0.55 : isIce ? 0.65 : 0.95),
+    roughnessMap: textures.terrainRoughnessMap,
+    roughness: 1.0,
     metalness: isCity || isGrand ? 0.04 : 0.02,
   });
 

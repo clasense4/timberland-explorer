@@ -32,7 +32,11 @@ export function createRallyCar(
   const paintMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: startColor.hex,
-      roughness: 0.18,
+      map: textures.carPaintNoiseMap,
+      normalMap: textures.carPaintNormalMap,
+      normalScale: new THREE.Vector2(0.12, 0.12),
+      roughnessMap: textures.carPaintRoughnessMap,
+      roughness: 1.0,
       metalness: 0.48,
       clearcoat: 1.0,
       clearcoatRoughness: 0.05,
@@ -42,14 +46,21 @@ export function createRallyCar(
   const accentMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: startColor.accentHex,
-      roughness: 0.28,
+      map: textures.carPaintNoiseMap,
+      normalMap: textures.carPaintNormalMap,
+      normalScale: new THREE.Vector2(0.12, 0.12),
+      roughnessMap: textures.carPaintRoughnessMap,
+      roughness: 1.0,
       metalness: 0.58,
     })
   );
 
   const carbonMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x16191e,
+      color: 0x1c2026,
+      map: textures.chassisNoiseMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
       roughness: 0.42,
       metalness: 0.35,
     })
@@ -79,6 +90,8 @@ export function createRallyCar(
     new THREE.MeshStandardMaterial({
       color: 0x16181c,
       map: textures.tireTreadMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
       roughness: 0.82,
       metalness: 0.05,
     })

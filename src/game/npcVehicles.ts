@@ -541,7 +541,14 @@ export function createNpcTrafficRig(
 
   // Shared materials for zero bloat
   const chassisMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8, metalness: 0.25 })
+    new THREE.MeshStandardMaterial({
+      color: 0x242e3d,
+      map: textures.chassisNoiseMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughness: 0.8,
+      metalness: 0.25,
+    })
   );
   const glassMat = trackMat(
     new THREE.MeshStandardMaterial({ color: 0x111e2c, roughness: 0.16, metalness: 0.3 })
@@ -550,6 +557,8 @@ export function createNpcTrafficRig(
     new THREE.MeshStandardMaterial({
       color: 0x1c1e22,
       map: textures.tireTreadMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
       roughness: 0.88,
       metalness: 0.04,
     })
@@ -637,13 +646,20 @@ export function createNpcTrafficRig(
     const paintMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: colorHex,
-        roughness: 0.34,
+        map: textures.carPaintNoiseMap,
+        normalMap: textures.carPaintNormalMap,
+        normalScale: new THREE.Vector2(0.14, 0.14),
+        roughnessMap: textures.carPaintRoughnessMap,
+        roughness: 1.0,
         metalness: 0.25,
       })
     );
     const accentMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: accentHex,
+        map: textures.carPaintNoiseMap,
+        normalMap: textures.carPaintNormalMap,
+        normalScale: new THREE.Vector2(0.12, 0.12),
         roughness: 0.38,
         metalness: 0.3,
         emissive: isFriend ? accentHex : 0x000000,

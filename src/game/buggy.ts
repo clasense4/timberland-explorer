@@ -31,7 +31,11 @@ export function createDuneBuggy(
   const paintMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: startColor.hex,
-      roughness: 0.22,
+      map: textures.carPaintNoiseMap,
+      normalMap: textures.carPaintNormalMap,
+      normalScale: new THREE.Vector2(0.15, 0.15),
+      roughnessMap: textures.carPaintRoughnessMap,
+      roughness: 1.0,
       metalness: 0.42,
       clearcoat: 1.0,
       clearcoatRoughness: 0.08,
@@ -41,14 +45,21 @@ export function createDuneBuggy(
   const accentMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: startColor.accentHex,
-      roughness: 0.32,
+      map: textures.carPaintNoiseMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.14, 0.14),
+      roughnessMap: textures.carPaintRoughnessMap,
+      roughness: 1.0,
       metalness: 0.55,
     })
   );
 
   const cageMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x20262e,
+      color: 0x242b34,
+      map: textures.chassisNoiseMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
       roughness: 0.48,
       metalness: 0.65,
     })
@@ -57,6 +68,9 @@ export function createDuneBuggy(
   const seatMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x1c1f24,
+      map: textures.chassisNoiseMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
       roughness: 0.88,
       metalness: 0.04,
     })
@@ -74,6 +88,8 @@ export function createDuneBuggy(
     new THREE.MeshStandardMaterial({
       color: 0x1a1c20,
       map: textures.tireTreadMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
       roughness: 0.9,
       metalness: 0.04,
     })

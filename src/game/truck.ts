@@ -52,7 +52,11 @@ export function createMonsterTruck(
   const paintMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: initialColor.hex,
-      roughness: 0.24,
+      map: textures.carPaintNoiseMap,
+      normalMap: textures.carPaintNormalMap,
+      normalScale: new THREE.Vector2(0.16, 0.16),
+      roughnessMap: textures.carPaintRoughnessMap,
+      roughness: 1.0,
       metalness: 0.35,
       clearcoat: 1.0,
       clearcoatRoughness: 0.08,
@@ -62,14 +66,21 @@ export function createMonsterTruck(
   const accentMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: initialColor.accentHex,
-      roughness: 0.35,
+      map: textures.carPaintNoiseMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.14, 0.14),
+      roughnessMap: textures.carPaintRoughnessMap,
+      roughness: 1.0,
       metalness: 0.45,
     })
   );
 
   const frameMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x22272e,
+      color: 0x262d36,
+      map: textures.chassisNoiseMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
       roughness: 0.78,
       metalness: 0.25,
     })
@@ -99,6 +110,8 @@ export function createMonsterTruck(
     new THREE.MeshStandardMaterial({
       color: 0x1e2024,
       map: textures.tireTreadMap,
+      normalMap: textures.chassisNormalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
       roughness: 0.88,
       metalness: 0.04,
     })
