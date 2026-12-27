@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildPBRMapsFromCanvas } from './textures';
 import type { BoostPadSpec, BridgeSpec, RampSpec, ZoneLabel } from './types';
 
 /**
@@ -227,6 +228,53 @@ export function createVillageRoadMeshes(maxAnisotropy: number): {
     textures.push(t);
     return t;
   };
+  const trackLinearTex = (t: THREE.CanvasTexture, isAO = false): THREE.CanvasTexture => {
+    t.colorSpace = THREE.NoColorSpace;
+    t.anisotropy = maxAnisotropy;
+    if (isAO) t.channel = 0;
+    textures.push(t);
+    return t;
+  };
+  const makePBRSet = (
+    src: HTMLCanvasElement,
+    size: number,
+    normalStrength: number,
+    roughMin: number,
+    roughMax: number,
+    aoMin: number,
+    aoMax: number,
+    wrapS: THREE.Wrapping,
+    wrapT: THREE.Wrapping
+  ) => {
+    const { normalCanvas, roughCanvas, aoCanvas } = buildPBRMapsFromCanvas(
+      src,
+      size,
+      normalStrength,
+      roughMin,
+      roughMax,
+      aoMin,
+      aoMax
+    );
+    const normalMap = trackLinearTex(new THREE.CanvasTexture(normalCanvas));
+    const roughnessMap = trackLinearTex(new THREE.CanvasTexture(roughCanvas));
+    const aoMap = trackLinearTex(new THREE.CanvasTexture(aoCanvas), true);
+    normalMap.wrapS = wrapS;
+    normalMap.wrapT = wrapT;
+    roughnessMap.wrapS = wrapS;
+    roughnessMap.wrapT = wrapT;
+    aoMap.wrapS = wrapS;
+    aoMap.wrapT = wrapT;
+    return { normalMap, roughnessMap, aoMap };
+  };
+  const cloneLinearWithRepeat = (base: THREE.CanvasTexture, rx: number, ry: number, isAO = false) => {
+    const c = base.clone();
+    c.colorSpace = THREE.NoColorSpace;
+    if (isAO) c.channel = 0;
+    c.repeat.set(rx, ry);
+    c.needsUpdate = true;
+    textures.push(c);
+    return c;
+  };
 
   // 1. High-resolution two-lane asphalt texture (U = road width, V = length)
   const roadCanvas = document.createElement('canvas');
@@ -267,6 +315,17 @@ export function createVillageRoadMeshes(maxAnisotropy: number): {
   const asphaltBaseTex = trackTex(new THREE.CanvasTexture(roadCanvas));
   asphaltBaseTex.wrapS = THREE.ClampToEdgeWrapping;
   asphaltBaseTex.wrapT = THREE.RepeatWrapping;
+  const asphaltPBR = makePBRSet(
+    roadCanvas,
+    256,
+    2.4,
+    0.76,
+    0.94,
+    0.62,
+    1.0,
+    THREE.ClampToEdgeWrapping,
+    THREE.RepeatWrapping
+  );
 
   // 2. Concrete sidewalk paving texture
   const swCanvas = document.createElement('canvas');
@@ -297,6 +356,17 @@ export function createVillageRoadMeshes(maxAnisotropy: number): {
   const sidewalkTex = trackTex(new THREE.CanvasTexture(swCanvas));
   sidewalkTex.wrapS = THREE.RepeatWrapping;
   sidewalkTex.wrapT = THREE.RepeatWrapping;
+  const sidewalkPBR = makePBRSet(
+    swCanvas,
+    128,
+    2.6,
+    0.78,
+    0.94,
+    0.55,
+    1.0,
+    THREE.RepeatWrapping,
+    THREE.RepeatWrapping
+  );
 
   // 3. Intersection box texture with 4 zebra crosswalks
   const ixCanvas = document.createElement('canvas');
@@ -322,6 +392,17 @@ export function createVillageRoadMeshes(maxAnisotropy: number): {
     ixCtx.fillRect(220, p, 28, 20);
   }
   const intersectionTex = trackTex(new THREE.CanvasTexture(ixCanvas));
+  const intersectionPBR = makePBRSet(
+    ixCanvas,
+    256,
+    2.2,
+    0.74,
+    0.94,
+    0.66,
+    1.0,
+    THREE.ClampToEdgeWrapping,
+    THREE.ClampToEdgeWrapping
+  );
 
   // 4. Cobblestone texture for Town Square plaza
   const cobCanvas = document.createElement('canvas');
@@ -342,6 +423,20 @@ export function createVillageRoadMeshes(maxAnisotropy: number): {
   cobbleTex.wrapS = THREE.RepeatWrapping;
   cobbleTex.wrapT = THREE.RepeatWrapping;
   cobbleTex.repeat.set(9, 18);
+  const cobblePBR = makePBRSet(
+    cobCanvas,
+    128,
+    3.6,
+    0.72,
+    0.96,
+    0.45,
+    1.0,
+    THREE.RepeatWrapping,
+    THREE.RepeatWrapping
+  );
+  cobblePBR.normalMap.repeat.set(9, 18);
+  cobblePBR.roughnessMap.repeat.set(9, 18);
+  cobblePBR.aoMap.repeat.set(9, 18);
 
   const roadY = VILLAGE_GROUND_Y + 0.08;
   const sidewalkY = VILLAGE_GROUND_Y + 0.14;
@@ -350,7 +445,12 @@ export function createVillageRoadMeshes(maxAnisotropy: number): {
   const intersectionMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: intersectionTex,
-      roughness: 0.88,
+      normalMap: intersectionPBR.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughnessMap: intersectionPBR.roughnessMap,
+      aoMap: intersectionPBR.aoMap,
+      aoMapIntensity: 0.6,
+      roughness: 1.0,
       metalness: 0.04,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -361,7 +461,12 @@ export function createVillageRoadMeshes(maxAnisotropy: number): {
   const curbMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xd6d1c6,
-      roughness: 0.86,
+      normalMap: sidewalkPBR.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: sidewalkPBR.roughnessMap,
+      aoMap: sidewalkPBR.aoMap,
+      aoMapIntensity: 0.55,
+      roughness: 1.0,
       metalness: 0.02,
     })
   );
@@ -369,7 +474,12 @@ export function createVillageRoadMeshes(maxAnisotropy: number): {
   const cobbleMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: cobbleTex,
-      roughness: 0.9,
+      normalMap: cobblePBR.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: cobblePBR.roughnessMap,
+      aoMap: cobblePBR.aoMap,
+      aoMapIntensity: 0.85,
+      roughness: 1.0,
       metalness: 0.02,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -385,15 +495,21 @@ export function createVillageRoadMeshes(maxAnisotropy: number): {
     alongX: boolean
   ) => {
     if (length <= 1) return;
+    const roadRepT = Math.max(1, length / 18);
     const texClone = asphaltBaseTex.clone();
     texClone.needsUpdate = true;
-    texClone.repeat.set(1, Math.max(1, length / 18));
+    texClone.repeat.set(1, roadRepT);
     textures.push(texClone);
 
     const segMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: texClone,
-        roughness: 0.86,
+        normalMap: cloneLinearWithRepeat(asphaltPBR.normalMap, 1, roadRepT),
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: cloneLinearWithRepeat(asphaltPBR.roughnessMap, 1, roadRepT),
+        aoMap: cloneLinearWithRepeat(asphaltPBR.aoMap, 1, roadRepT, true),
+        aoMapIntensity: 0.6,
+        roughness: 1.0,
         metalness: 0.04,
         polygonOffset: true,
         polygonOffsetFactor: -2,
@@ -411,15 +527,21 @@ export function createVillageRoadMeshes(maxAnisotropy: number): {
     group.add(mesh);
 
     // Sidewalks flanking both edges of this road segment
+    const swRepT = Math.max(1, length / 10);
     const swTexClone = sidewalkTex.clone();
     swTexClone.needsUpdate = true;
-    swTexClone.repeat.set(1, Math.max(1, length / 10));
+    swTexClone.repeat.set(1, swRepT);
     textures.push(swTexClone);
 
     const swMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: swTexClone,
-        roughness: 0.88,
+        normalMap: cloneLinearWithRepeat(sidewalkPBR.normalMap, 1, swRepT),
+        normalScale: new THREE.Vector2(0.8, 0.8),
+        roughnessMap: cloneLinearWithRepeat(sidewalkPBR.roughnessMap, 1, swRepT),
+        aoMap: cloneLinearWithRepeat(sidewalkPBR.aoMap, 1, swRepT, true),
+        aoMapIntensity: 0.72,
+        roughness: 1.0,
         metalness: 0.02,
       })
     );

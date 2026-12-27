@@ -35,6 +35,8 @@ export function createDuneBuggy(
       normalMap: textures.carPaintNormalMap,
       normalScale: new THREE.Vector2(0.15, 0.15),
       roughnessMap: textures.carPaintRoughnessMap,
+      aoMap: textures.carPaintAOMap,
+      aoMapIntensity: 0.38,
       roughness: 1.0,
       metalness: 0.42,
       clearcoat: 1.0,
@@ -49,6 +51,8 @@ export function createDuneBuggy(
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.14, 0.14),
       roughnessMap: textures.carPaintRoughnessMap,
+      aoMap: textures.carPaintAOMap,
+      aoMapIntensity: 0.38,
       roughness: 1.0,
       metalness: 0.55,
     })
@@ -60,7 +64,10 @@ export function createDuneBuggy(
       map: textures.chassisNoiseMap,
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.28, 0.28),
-      roughness: 0.48,
+      roughnessMap: textures.chassisRoughnessMap,
+      aoMap: textures.chassisAOMap,
+      aoMapIntensity: 0.65,
+      roughness: 1.0,
       metalness: 0.65,
     })
   );
@@ -71,7 +78,10 @@ export function createDuneBuggy(
       map: textures.chassisNoiseMap,
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.35, 0.35),
-      roughness: 0.88,
+      roughnessMap: textures.chassisRoughnessMap,
+      aoMap: textures.chassisAOMap,
+      aoMapIntensity: 0.65,
+      roughness: 1.0,
       metalness: 0.04,
     })
   );
@@ -88,9 +98,12 @@ export function createDuneBuggy(
     new THREE.MeshStandardMaterial({
       color: 0x1a1c20,
       map: textures.tireTreadMap,
-      normalMap: textures.chassisNormalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.9,
+      normalMap: textures.tireTreadNormalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: textures.tireTreadRoughnessMap,
+      aoMap: textures.tireTreadAOMap,
+      aoMapIntensity: 0.85,
+      roughness: 1.0,
       metalness: 0.04,
     })
   );

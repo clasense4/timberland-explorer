@@ -36,6 +36,8 @@ export function createRockCrawler(
       normalMap: textures.carPaintNormalMap,
       normalScale: new THREE.Vector2(0.24, 0.24),
       roughnessMap: textures.carPaintRoughnessMap,
+      aoMap: textures.carPaintAOMap,
+      aoMapIntensity: 0.38,
       roughness: 1.0,
       metalness: 0.28,
       clearcoat: 0.72,
@@ -50,6 +52,8 @@ export function createRockCrawler(
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.2, 0.2),
       roughnessMap: textures.carPaintRoughnessMap,
+      aoMap: textures.carPaintAOMap,
+      aoMapIntensity: 0.38,
       roughness: 1.0,
       metalness: 0.42,
     })
@@ -61,7 +65,10 @@ export function createRockCrawler(
       map: textures.chassisNoiseMap,
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.38, 0.38),
-      roughness: 0.82,
+      roughnessMap: textures.chassisRoughnessMap,
+      aoMap: textures.chassisAOMap,
+      aoMapIntensity: 0.65,
+      roughness: 1.0,
       metalness: 0.22,
     })
   );
@@ -90,9 +97,12 @@ export function createRockCrawler(
     new THREE.MeshStandardMaterial({
       color: 0x1b1d21,
       map: textures.tireTreadMap,
-      normalMap: textures.chassisNormalMap,
-      normalScale: new THREE.Vector2(0.5, 0.5),
-      roughness: 0.92,
+      normalMap: textures.tireTreadNormalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: textures.tireTreadRoughnessMap,
+      aoMap: textures.tireTreadAOMap,
+      aoMapIntensity: 0.85,
+      roughness: 1.0,
       metalness: 0.03,
     })
   );

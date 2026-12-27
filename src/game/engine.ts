@@ -20,6 +20,7 @@ import {
   type RampSample,
 } from './terrain';
 import { createProceduralTextures } from './textures';
+import { updateSSSLighting } from './sss';
 import { createMonsterTruck } from './truck';
 import { MultiplayerClient } from './network';
 import {
@@ -795,17 +796,19 @@ export class MonsterTruckGameEngine {
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.width = 2048;
     this.sunLight.shadow.mapSize.height = 2048;
-    this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 280;
-    const d = 64;
+    this.sunLight.shadow.radius = 4.2;
+    this.sunLight.shadow.camera.near = 8;
+    this.sunLight.shadow.camera.far = 290;
+    const d = 72;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.02;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.035;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
+    updateSSSLighting(this.sunLight, this.camera, initialPreset.isNight);
 
     // 5. Procedural Textures, Terrain, Monster Truck & Forest Props
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
@@ -1486,6 +1489,7 @@ export class MonsterTruckGameEngine {
     this.hemiLight.groundColor.setHex(p.hemiGround);
     this.hemiLight.intensity = p.hemiIntensity;
     this.truck.setLightsNightMode(p.isNight);
+    updateSSSLighting(this.sunLight, this.camera, p.isNight);
   }
 
   public setCameraMode(mode: CameraMode): void {
@@ -3301,13 +3305,20 @@ export class MonsterTruckGameEngine {
     }
 
     const p = getSkyPreset(this.mapId, this.timeOfDay);
+    // Snap shadow camera target to world-space shadow texel grid so soft PCF
+    // shadows remain rock-steady without shimmering as the vehicle drives.
+    const texelWorld = (72 * 2) / 2048;
+    const snapX = Math.round(this.pos.x / texelWorld) * texelWorld;
+    const snapY = Math.round(this.pos.y / texelWorld) * texelWorld;
+    const snapZ = Math.round(this.pos.z / texelWorld) * texelWorld;
     this.sunLight.position.set(
-      this.pos.x + p.sunPos[0],
-      this.pos.y + p.sunPos[1],
-      this.pos.z + p.sunPos[2]
+      snapX + p.sunPos[0],
+      snapY + p.sunPos[1],
+      snapZ + p.sunPos[2]
     );
-    this.sunLight.target.position.copy(this.pos);
+    this.sunLight.target.position.set(snapX, snapY, snapZ);
     this.sunLight.target.updateMatrixWorld();
+    updateSSSLighting(this.sunLight, this.camera, p.isNight);
   }
 
   private emitHud(): void {
@@ -3502,8 +3513,12 @@ export class MonsterTruckGameEngine {
       }
 
       this.terrainRig.waterMesh.position.y = WATER_LEVEL + Math.sin(elapsed * 1.8) * 0.035;
-      this.textures.waterRippleMap.offset.x = (this.textures.waterRippleMap.offset.x + dt * 0.06) % 1;
-      this.textures.waterRippleMap.offset.y = (this.textures.waterRippleMap.offset.y + dt * 0.035) % 1;
+      const wx = (this.textures.waterRippleMap.offset.x + dt * 0.06) % 1;
+      const wy = (this.textures.waterRippleMap.offset.y + dt * 0.035) % 1;
+      this.textures.waterRippleMap.offset.set(wx, wy);
+      this.textures.waterNormalMap.offset.set(wx, wy);
+      this.textures.waterRoughnessMap.offset.set(wx, wy);
+      this.textures.waterAOMap.offset.set(wx, wy);
       this.terrainRig.boostTexture.offset.y = (this.terrainRig.boostTexture.offset.y - dt * 1.4) % 1;
 
       // Animate local & remote roof toppers

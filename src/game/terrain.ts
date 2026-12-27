@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BoostPadSpec, BridgeSpec, MapId, RampSpec, ZoneLabel } from './types';
 import type { ProceduralTextureSet } from './textures';
+import { applySubsurfaceScattering } from './sss';
 import {
   VILLAGE_BOOST_PADS,
   VILLAGE_BRIDGES,
@@ -1449,6 +1450,7 @@ export function createTerrainAndWater(
   textures.terrainDetailMap.repeat.set(repX, repY);
   textures.terrainNormalMap.repeat.set(repX, repY);
   textures.terrainRoughnessMap.repeat.set(repX, repY);
+  textures.terrainAOMap.repeat.set(repX, repY);
 
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -1456,9 +1458,23 @@ export function createTerrainAndWater(
     normalMap: textures.terrainNormalMap,
     normalScale: new THREE.Vector2(isCity ? 0.55 : isIce ? 0.65 : 0.95, isCity ? 0.55 : isIce ? 0.65 : 0.95),
     roughnessMap: textures.terrainRoughnessMap,
+    aoMap: textures.terrainAOMap,
+    aoMapIntensity: 0.55,
     roughness: 1.0,
     metalness: isCity || isGrand ? 0.04 : 0.02,
   });
+  if (!isCity) {
+    applySubsurfaceScattering(terrainMat, {
+      color: isIce ? 0x9be7ff : isCanyon ? 0xfdba74 : 0xd9f99d,
+      intensity: isIce ? 0.28 : isCanyon ? 0.12 : 0.14,
+      distortion: 0.48,
+      power: 3.4,
+      wrap: 0.52,
+      ambient: isIce ? 0.18 : 0.06,
+      useAlbedo: true,
+      cacheKey: `terrain_${isIce ? 'ice' : isCanyon ? 'canyon' : 'grass'}`,
+    });
+  }
 
   const terrainMesh = new THREE.Mesh(geo, terrainMat);
   terrainMesh.receiveShadow = true;
@@ -1470,13 +1486,28 @@ export function createTerrainAndWater(
   const waterMat = new THREE.MeshPhysicalMaterial({
     color: isGrand ? 0x38b6d8 : isCity ? 0x2b95c4 : isCanyon ? 0x2dd4bf : isVillage ? 0x3db6d9 : 0x52c2e0,
     map: textures.waterRippleMap,
-    roughness: 0.16,
+    normalMap: textures.waterNormalMap,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: textures.waterRoughnessMap,
+    aoMap: textures.waterAOMap,
+    aoMapIntensity: 0.35,
+    roughness: 1.0,
     metalness: 0.06,
     clearcoat: 0.85,
     clearcoatRoughness: 0.14,
     transparent: true,
     opacity: isCity ? 0.84 : isCanyon ? 0.82 : 0.8,
     side: THREE.DoubleSide,
+  });
+  applySubsurfaceScattering(waterMat, {
+    color: isCanyon ? 0x2dd4bf : isCity ? 0x38bdf8 : 0x38e8f5,
+    intensity: 0.46,
+    distortion: 0.45,
+    power: 3.8,
+    wrap: 0.36,
+    ambient: 0.1,
+    useAlbedo: false,
+    cacheKey: 'water',
   });
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.position.set(0, WATER_LEVEL, 0);
@@ -1498,6 +1529,8 @@ export function createTerrainAndWater(
     normalMap: useSteel ? undefined : isVillage ? textures.rockNormalMap : textures.woodNormalMap,
     normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: useSteel ? undefined : isVillage ? textures.rockRoughnessMap : textures.woodRoughnessMap,
+    aoMap: useSteel ? undefined : isVillage ? textures.rockAOMap : textures.woodAOMap,
+    aoMapIntensity: 0.8,
     color: useSteel ? 0x64748b : isVillage ? 0xc8c1b5 : isCanyon ? 0xc27b48 : 0xd4a373,
     roughness: useSteel ? 0.62 : 1.0,
     metalness: useSteel ? 0.22 : 0.04,
@@ -1507,6 +1540,8 @@ export function createTerrainAndWater(
     normalMap: useSteel ? undefined : isVillage ? textures.rockNormalMap : textures.woodNormalMap,
     normalScale: new THREE.Vector2(1.0, 1.0),
     roughnessMap: useSteel ? undefined : isVillage ? textures.rockRoughnessMap : textures.woodRoughnessMap,
+    aoMap: useSteel ? undefined : isVillage ? textures.rockAOMap : textures.woodAOMap,
+    aoMapIntensity: 0.8,
     color: useSteel ? 0x334155 : isVillage ? 0x8f887d : isCanyon ? 0x7c4328 : 0x755238,
     roughness: useSteel ? 0.45 : 1.0,
     metalness: useSteel ? 0.55 : 0.04,

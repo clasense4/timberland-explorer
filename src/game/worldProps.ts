@@ -22,6 +22,7 @@ import {
   createPineTrunkGeometry,
 } from './foliageGeo';
 import type { ProceduralTextureSet } from './textures';
+import { applySubsurfaceScattering } from './sss';
 import type { MapId, ObstacleCircle } from './types';
 import {
   VILLAGE_GROUND_Y,
@@ -213,18 +214,31 @@ export function createWorldProps(
         normalMap: textures.barkNormalMap,
         normalScale: new THREE.Vector2(1.2, 1.2),
         roughnessMap: textures.barkRoughnessMap,
+        aoMap: textures.barkAOMap,
+        aoMapIntensity: 0.85,
         color: 0xdcc4ae,
         roughness: 1.0,
       })
     );
     const pineLeafMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: textures.pineBranchMap,
-        color: 0xffffff,
-        alphaTest: 0.28,
-        side: THREE.DoubleSide,
-        roughness: 0.82,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          map: textures.pineBranchMap,
+          color: 0xffffff,
+          alphaTest: 0.28,
+          side: THREE.DoubleSide,
+          roughness: 0.82,
+        }),
+        {
+          color: 0xdff59e,
+          intensity: 0.9,
+          distortion: 0.45,
+          power: 2.8,
+          wrap: 0.72,
+          ambient: 0.22,
+          cacheKey: 'pine_leaf',
+        }
+      )
     );
 
     const wPineTrunks = new THREE.InstancedMesh(pTrunkGeo, pineTrunkMat, WOOD_PINES);
@@ -277,13 +291,24 @@ export function createWorldProps(
     const bCrownGeo = trackGeo(createDeciduousCanopyGeometry(2.0, 5.5, 4));
     const bTrunkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe6e0d4, roughness: 0.85 }));
     const bCrownMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: textures.leafClusterMap,
-        color: 0xffffff,
-        alphaTest: 0.28,
-        side: THREE.DoubleSide,
-        roughness: 0.82,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          map: textures.leafClusterMap,
+          color: 0xffffff,
+          alphaTest: 0.28,
+          side: THREE.DoubleSide,
+          roughness: 0.82,
+        }),
+        {
+          color: 0xf4ffb0,
+          intensity: 0.96,
+          distortion: 0.48,
+          power: 2.7,
+          wrap: 0.75,
+          ambient: 0.24,
+          cacheKey: 'broad_leaf',
+        }
+      )
     );
     const birchTrunks = new THREE.InstancedMesh(bTrunkGeo, bTrunkMat, BIRCH_COUNT);
     const birchCrowns = new THREE.InstancedMesh(bCrownGeo, bCrownMat, BIRCH_COUNT);
@@ -332,6 +357,8 @@ export function createWorldProps(
           normalMap: textures.woodNormalMap,
           normalScale: new THREE.Vector2(1.15, 1.15),
           roughnessMap: textures.woodRoughnessMap,
+          aoMap: textures.woodAOMap,
+          aoMapIntensity: 0.82,
           color: 0xd8bfa6,
           roughness: 1.0,
         })
@@ -373,7 +400,20 @@ export function createWorldProps(
     cTrunkGeo.translate(0, 2.7, 0);
     const cArmGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.34, 2.2, 6));
     cArmGeo.translate(0, 1.1, 0);
-    const cactusMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }));
+    const cactusMat = trackMat(
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }),
+        {
+          color: 0xbef264,
+          intensity: 0.46,
+          distortion: 0.42,
+          power: 3.4,
+          wrap: 0.52,
+          ambient: 0.14,
+          cacheKey: 'cactus',
+        }
+      )
+    );
     const gCactiT = new THREE.InstancedMesh(cTrunkGeo, cactusMat, CACTI_COUNT);
     const gCactiA1 = new THREE.InstancedMesh(cArmGeo, cactusMat, CACTI_COUNT);
     const gCactiA2 = new THREE.InstancedMesh(cArmGeo, cactusMat, CACTI_COUNT);
@@ -505,10 +545,15 @@ export function createWorldProps(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: textures.cityWindowMap,
+        normalMap: textures.cityWindowNormalMap,
+        normalScale: new THREE.Vector2(0.9, 0.9),
+        roughnessMap: textures.cityWindowRoughnessMap,
+        aoMap: textures.cityWindowAOMap,
+        aoMapIntensity: 0.8,
         emissive: 0xffebb8,
         emissiveMap: textures.cityWindowEmissiveMap,
         emissiveIntensity: 0.14,
-        roughness: 0.42,
+        roughness: 1.0,
         metalness: 0.28,
       })
     );
@@ -697,13 +742,25 @@ export function createWorldProps(
     const iceSpireGeo = trackGeo(new THREE.ConeGeometry(2.2, 11.5, 6));
     iceSpireGeo.translate(0, 5.2, 0);
     const iceSpireMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.16,
-        metalness: 0.18,
-        emissive: 0x0ea5e9,
-        emissiveIntensity: 0.08,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.16,
+          metalness: 0.18,
+          emissive: 0x0ea5e9,
+          emissiveIntensity: 0.08,
+        }),
+        {
+          color: 0x7dd3fc,
+          intensity: 0.86,
+          distortion: 0.5,
+          power: 2.6,
+          wrap: 0.62,
+          ambient: 0.22,
+          useAlbedo: true,
+          cacheKey: 'ice_spire',
+        }
+      )
     );
     const iceSpires = new THREE.InstancedMesh(iceSpireGeo, iceSpireMat, SPIRE_COUNT);
     iceSpires.castShadow = true;
@@ -737,13 +794,24 @@ export function createWorldProps(
     // Snow-frosted evergreen pines in Ice SE
     const FROST_PINES = 220;
     const frostLeafMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: textures.pineFrostBranchMap,
-        color: 0xffffff,
-        alphaTest: 0.28,
-        side: THREE.DoubleSide,
-        roughness: 0.8,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          map: textures.pineFrostBranchMap,
+          color: 0xffffff,
+          alphaTest: 0.28,
+          side: THREE.DoubleSide,
+          roughness: 0.8,
+        }),
+        {
+          color: 0xc2f2ff,
+          intensity: 0.88,
+          distortion: 0.46,
+          power: 2.9,
+          wrap: 0.72,
+          ambient: 0.24,
+          cacheKey: 'frost_leaf',
+        }
+      )
     );
     const fTrunk = new THREE.InstancedMesh(pTrunkGeo, pineTrunkMat, FROST_PINES);
     const fT1 = new THREE.InstancedMesh(pTier1Geo, frostLeafMat, FROST_PINES);
@@ -796,6 +864,8 @@ export function createWorldProps(
         normalMap: textures.rockNormalMap,
         normalScale: new THREE.Vector2(1.15, 1.15),
         roughnessMap: textures.rockRoughnessMap,
+        aoMap: textures.rockAOMap,
+        aoMapIntensity: 0.85,
         color: 0xffffff,
         roughness: 1.0,
         metalness: 0.04,
@@ -887,6 +957,8 @@ export function createWorldProps(
         normalMap: textures.rockNormalMap,
         normalScale: new THREE.Vector2(1.05, 1.05),
         roughnessMap: textures.rockRoughnessMap,
+        aoMap: textures.rockAOMap,
+        aoMapIntensity: 0.85,
         color: 0xc2bbb0,
         roughness: 1.0,
         metalness: 0.04,
@@ -898,6 +970,8 @@ export function createWorldProps(
         normalMap: textures.woodNormalMap,
         normalScale: new THREE.Vector2(1.1, 1.1),
         roughnessMap: textures.woodRoughnessMap,
+        aoMap: textures.woodAOMap,
+        aoMapIntensity: 0.82,
         color: 0x9c7250,
         roughness: 1.0,
         metalness: 0.04,
@@ -1540,18 +1614,31 @@ export function createWorldProps(
         normalMap: textures.barkNormalMap,
         normalScale: new THREE.Vector2(1.2, 1.2),
         roughnessMap: textures.barkRoughnessMap,
+        aoMap: textures.barkAOMap,
+        aoMapIntensity: 0.85,
         color: 0xdcc4ae,
         roughness: 1.0,
       })
     );
     const tCrownMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: textures.leafClusterMap,
-        color: 0xffffff,
-        alphaTest: 0.28,
-        side: THREE.DoubleSide,
-        roughness: 0.84,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          map: textures.leafClusterMap,
+          color: 0xffffff,
+          alphaTest: 0.28,
+          side: THREE.DoubleSide,
+          roughness: 0.84,
+        }),
+        {
+          color: 0xfff5d6,
+          intensity: 0.98,
+          distortion: 0.48,
+          power: 2.7,
+          wrap: 0.76,
+          ambient: 0.25,
+          cacheKey: 'broad_leaf',
+        }
+      )
     );
     const vTrunks = new THREE.InstancedMesh(tTrunkGeo, tTrunkMat, TREE_COUNT);
     const vCrowns = new THREE.InstancedMesh(tCrownGeo, tCrownMat, TREE_COUNT);
@@ -1612,13 +1699,24 @@ export function createWorldProps(
     const vpTier1Geo = trackGeo(createPineTierGeometry(2.85, 4.2, 5.4, 8, false));
     const vpTier2Geo = trackGeo(createPineTierGeometry(2.05, 4.0, 8.2, 7, true));
     const vpLeafMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: textures.pineBranchMap,
-        color: 0xffffff,
-        alphaTest: 0.28,
-        side: THREE.DoubleSide,
-        roughness: 0.82,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          map: textures.pineBranchMap,
+          color: 0xffffff,
+          alphaTest: 0.28,
+          side: THREE.DoubleSide,
+          roughness: 0.82,
+        }),
+        {
+          color: 0xdff59e,
+          intensity: 0.9,
+          distortion: 0.45,
+          power: 2.8,
+          wrap: 0.72,
+          ambient: 0.22,
+          cacheKey: 'pine_leaf',
+        }
+      )
     );
     const vpTrunks = new THREE.InstancedMesh(vpTrunkGeo, tTrunkMat, V_PINES);
     const vpT1 = new THREE.InstancedMesh(vpTier1Geo, vpLeafMat, V_PINES);
@@ -1677,13 +1775,25 @@ export function createWorldProps(
     const iceSpireGeo = trackGeo(new THREE.ConeGeometry(2.2, 12.0, 6));
     iceSpireGeo.translate(0, 5.4, 0);
     const iceSpireMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.14,
-        metalness: 0.2,
-        emissive: 0x0ea5e9,
-        emissiveIntensity: 0.1,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.14,
+          metalness: 0.2,
+          emissive: 0x0ea5e9,
+          emissiveIntensity: 0.1,
+        }),
+        {
+          color: 0x7dd3fc,
+          intensity: 0.88,
+          distortion: 0.5,
+          power: 2.6,
+          wrap: 0.62,
+          ambient: 0.22,
+          useAlbedo: true,
+          cacheKey: 'ice_spire',
+        }
+      )
     );
     const iceSpires = new THREE.InstancedMesh(iceSpireGeo, iceSpireMat, SPIRE_COUNT);
     iceSpires.castShadow = true;
@@ -1729,18 +1839,31 @@ export function createWorldProps(
         normalMap: textures.barkNormalMap,
         normalScale: new THREE.Vector2(1.2, 1.2),
         roughnessMap: textures.barkRoughnessMap,
+        aoMap: textures.barkAOMap,
+        aoMapIntensity: 0.85,
         color: 0xc8b29e,
         roughness: 1.0,
       })
     );
     const frostLeafMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: textures.pineFrostBranchMap,
-        color: 0xffffff,
-        alphaTest: 0.28,
-        side: THREE.DoubleSide,
-        roughness: 0.8,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          map: textures.pineFrostBranchMap,
+          color: 0xffffff,
+          alphaTest: 0.28,
+          side: THREE.DoubleSide,
+          roughness: 0.8,
+        }),
+        {
+          color: 0xc2f2ff,
+          intensity: 0.88,
+          distortion: 0.46,
+          power: 2.9,
+          wrap: 0.72,
+          ambient: 0.24,
+          cacheKey: 'frost_leaf',
+        }
+      )
     );
     const fTrunk = new THREE.InstancedMesh(pTrunkGeo, pineTrunkMat, FROST_PINES);
     const fT1 = new THREE.InstancedMesh(pTier1Geo, frostLeafMat, FROST_PINES);
@@ -1795,6 +1918,8 @@ export function createWorldProps(
         normalMap: textures.rockNormalMap,
         normalScale: new THREE.Vector2(1.1, 1.1),
         roughnessMap: textures.rockRoughnessMap,
+        aoMap: textures.rockAOMap,
+        aoMapIntensity: 0.85,
         color: 0xffffff,
         roughness: 1.0,
         metalness: 0.04,
@@ -1880,7 +2005,20 @@ export function createWorldProps(
     const lodgeY = groundHeightAt(lodgeX, lodgeZ, 'ice');
     const lodgeGroup = new THREE.Group();
     lodgeGroup.position.set(lodgeX, lodgeY - 0.3, lodgeZ);
-    const snowBlockMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xeef6ff, roughness: 0.65 }));
+    const snowBlockMat = trackMat(
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({ color: 0xeef6ff, roughness: 0.65 }),
+        {
+          color: 0xbde8ff,
+          intensity: 0.44,
+          distortion: 0.54,
+          power: 3.1,
+          wrap: 0.65,
+          ambient: 0.16,
+          cacheKey: 'snow_block',
+        }
+      )
+    );
     const cabinWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.85 }));
     const warmWindowMat = trackMat(
       new THREE.MeshStandardMaterial({
@@ -1930,10 +2068,15 @@ export function createWorldProps(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: textures.cityWindowMap,
+        normalMap: textures.cityWindowNormalMap,
+        normalScale: new THREE.Vector2(0.9, 0.9),
+        roughnessMap: textures.cityWindowRoughnessMap,
+        aoMap: textures.cityWindowAOMap,
+        aoMapIntensity: 0.8,
         emissive: 0xffebb8,
         emissiveMap: textures.cityWindowEmissiveMap,
         emissiveIntensity: 0.14,
-        roughness: 0.42,
+        roughness: 1.0,
         metalness: 0.28,
       })
     );
@@ -2220,18 +2363,31 @@ export function createWorldProps(
         normalMap: textures.barkNormalMap,
         normalScale: new THREE.Vector2(1.2, 1.2),
         roughnessMap: textures.barkRoughnessMap,
+        aoMap: textures.barkAOMap,
+        aoMapIntensity: 0.85,
         color: 0xdcc4ae,
         roughness: 1.0,
       })
     );
     const tCrownMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: textures.leafClusterMap,
-        color: 0xffffff,
-        alphaTest: 0.28,
-        side: THREE.DoubleSide,
-        roughness: 0.82,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          map: textures.leafClusterMap,
+          color: 0xffffff,
+          alphaTest: 0.28,
+          side: THREE.DoubleSide,
+          roughness: 0.82,
+        }),
+        {
+          color: 0xf4ffb0,
+          intensity: 0.96,
+          distortion: 0.48,
+          power: 2.7,
+          wrap: 0.75,
+          ambient: 0.24,
+          cacheKey: 'broad_leaf',
+        }
+      )
     );
 
     const cityTrunks = new THREE.InstancedMesh(tTrunkGeo, tTrunkMat, TREE_COUNT);
@@ -2317,11 +2473,22 @@ export function createWorldProps(
     armLeftJointGeo.translate(-0.58, 2.9, 0);
 
     const cactusMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.86,
-        metalness: 0.02,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.86,
+          metalness: 0.02,
+        }),
+        {
+          color: 0xbef264,
+          intensity: 0.46,
+          distortion: 0.42,
+          power: 3.4,
+          wrap: 0.52,
+          ambient: 0.14,
+          cacheKey: 'cactus',
+        }
+      )
     );
 
     const cTrunks = new THREE.InstancedMesh(cactusTrunkGeo, cactusMat, CACTUS_COUNT);
@@ -2396,18 +2563,31 @@ export function createWorldProps(
         normalMap: textures.barkNormalMap,
         normalScale: new THREE.Vector2(1.15, 1.15),
         roughnessMap: textures.barkRoughnessMap,
+        aoMap: textures.barkAOMap,
+        aoMapIntensity: 0.85,
         color: 0xd0a884,
         roughness: 1.0,
       })
     );
     const palmFrondMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        map: textures.pineBranchTintMap,
-        color: 0xffffff,
-        alphaTest: 0.26,
-        roughness: 0.78,
-        side: THREE.DoubleSide,
-      })
+      applySubsurfaceScattering(
+        new THREE.MeshStandardMaterial({
+          map: textures.pineBranchTintMap,
+          color: 0xffffff,
+          alphaTest: 0.26,
+          roughness: 0.78,
+          side: THREE.DoubleSide,
+        }),
+        {
+          color: 0xdff994,
+          intensity: 1.0,
+          distortion: 0.52,
+          power: 2.5,
+          wrap: 0.76,
+          ambient: 0.24,
+          cacheKey: 'palm_frond',
+        }
+      )
     );
 
     const palmTrunks = new THREE.InstancedMesh(palmTrunkGeo, palmTrunkMat, PALM_COUNT);
@@ -2470,6 +2650,8 @@ export function createWorldProps(
         normalMap: textures.rockNormalMap,
         normalScale: new THREE.Vector2(1.2, 1.2),
         roughnessMap: textures.rockRoughnessMap,
+        aoMap: textures.rockAOMap,
+        aoMapIntensity: 0.85,
         color: 0xffffff,
         roughness: 1.0,
         metalness: 0.04,
@@ -2576,6 +2758,8 @@ export function createWorldProps(
         normalMap: textures.woodNormalMap,
         normalScale: new THREE.Vector2(1.15, 1.15),
         roughnessMap: textures.woodRoughnessMap,
+        aoMap: textures.woodAOMap,
+        aoMapIntensity: 0.82,
         color: 0xd8a87e,
         roughness: 1.0,
       })
@@ -2665,6 +2849,8 @@ export function createWorldProps(
       normalMap: textures.barkNormalMap,
       normalScale: new THREE.Vector2(1.25, 1.25),
       roughnessMap: textures.barkRoughnessMap,
+      aoMap: textures.barkAOMap,
+      aoMapIntensity: 0.85,
       color: 0xe0c8b0,
       roughness: 1.0,
       metalness: 0.02,
@@ -2672,14 +2858,25 @@ export function createWorldProps(
   );
 
   const foliageMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: textures.pineBranchMap,
-      color: 0xffffff,
-      alphaTest: 0.28,
-      side: THREE.DoubleSide,
-      roughness: 0.82,
-      metalness: 0.02,
-    })
+    applySubsurfaceScattering(
+      new THREE.MeshStandardMaterial({
+        map: textures.pineBranchMap,
+        color: 0xffffff,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        roughness: 0.82,
+        metalness: 0.02,
+      }),
+      {
+        color: 0xdff59e,
+        intensity: 0.9,
+        distortion: 0.45,
+        power: 2.8,
+        wrap: 0.72,
+        ambient: 0.22,
+        cacheKey: 'pine_leaf',
+      }
+    )
   );
 
   const pineTrunks = new THREE.InstancedMesh(pineTrunkGeo, trunkMat, PINE_COUNT);
@@ -2760,14 +2957,25 @@ export function createWorldProps(
   );
 
   const birchLeafMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: textures.leafClusterMap,
-      color: 0xffffff,
-      alphaTest: 0.28,
-      side: THREE.DoubleSide,
-      roughness: 0.82,
-      metalness: 0.02,
-    })
+    applySubsurfaceScattering(
+      new THREE.MeshStandardMaterial({
+        map: textures.leafClusterMap,
+        color: 0xffffff,
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        roughness: 0.82,
+        metalness: 0.02,
+      }),
+      {
+        color: 0xf4ffb0,
+        intensity: 0.96,
+        distortion: 0.48,
+        power: 2.7,
+        wrap: 0.75,
+        ambient: 0.24,
+        cacheKey: 'broad_leaf',
+      }
+    )
   );
 
   const birchTrunks = new THREE.InstancedMesh(birchTrunkGeo, birchTrunkMat, BIRCH_COUNT);
@@ -2826,6 +3034,8 @@ export function createWorldProps(
       normalMap: textures.rockNormalMap,
       normalScale: new THREE.Vector2(1.15, 1.15),
       roughnessMap: textures.rockRoughnessMap,
+      aoMap: textures.rockAOMap,
+      aoMapIntensity: 0.85,
       color: 0xffffff,
       roughness: 1.0,
       metalness: 0.05,
@@ -2890,6 +3100,8 @@ export function createWorldProps(
       normalMap: textures.woodNormalMap,
       normalScale: new THREE.Vector2(1.15, 1.15),
       roughnessMap: textures.woodRoughnessMap,
+      aoMap: textures.woodAOMap,
+      aoMapIntensity: 0.82,
       color: 0xdcc0a2,
       roughness: 1.0,
     })
@@ -2906,6 +3118,8 @@ export function createWorldProps(
       normalMap: textures.rockNormalMap,
       normalScale: new THREE.Vector2(1.1, 1.1),
       roughnessMap: textures.rockRoughnessMap,
+      aoMap: textures.rockAOMap,
+      aoMapIntensity: 0.85,
       color: 0xa4a8ad,
       roughness: 1.0,
     })
@@ -3148,6 +3362,8 @@ export function createWorldProps(
       normalMap: textures.woodNormalMap,
       normalScale: new THREE.Vector2(1.1, 1.1),
       roughnessMap: textures.woodRoughnessMap,
+      aoMap: textures.woodAOMap,
+      aoMapIntensity: 0.82,
       color: 0xf0c27d,
       roughness: 1.0,
       metalness: 0.04,

@@ -10,29 +10,45 @@ export interface ProceduralTextureSet {
   terrainDetailMap: THREE.CanvasTexture;
   terrainNormalMap: THREE.CanvasTexture;
   terrainRoughnessMap: THREE.CanvasTexture;
+  terrainAOMap: THREE.CanvasTexture;
   carPaintNoiseMap: THREE.CanvasTexture;
   carPaintNormalMap: THREE.CanvasTexture;
   carPaintRoughnessMap: THREE.CanvasTexture;
+  carPaintAOMap: THREE.CanvasTexture;
   chassisNoiseMap: THREE.CanvasTexture;
   chassisNormalMap: THREE.CanvasTexture;
+  chassisRoughnessMap: THREE.CanvasTexture;
+  chassisAOMap: THREE.CanvasTexture;
   tireTreadMap: THREE.CanvasTexture;
+  tireTreadNormalMap: THREE.CanvasTexture;
+  tireTreadRoughnessMap: THREE.CanvasTexture;
+  tireTreadAOMap: THREE.CanvasTexture;
   woodPlankMap: THREE.CanvasTexture;
   woodNormalMap: THREE.CanvasTexture;
   woodRoughnessMap: THREE.CanvasTexture;
+  woodAOMap: THREE.CanvasTexture;
   barkMap: THREE.CanvasTexture;
   barkNormalMap: THREE.CanvasTexture;
   barkRoughnessMap: THREE.CanvasTexture;
+  barkAOMap: THREE.CanvasTexture;
   rockMap: THREE.CanvasTexture;
   rockNormalMap: THREE.CanvasTexture;
   rockRoughnessMap: THREE.CanvasTexture;
+  rockAOMap: THREE.CanvasTexture;
   leafClusterMap: THREE.CanvasTexture;
   pineBranchMap: THREE.CanvasTexture;
   pineFrostBranchMap: THREE.CanvasTexture;
   pineBranchTintMap: THREE.CanvasTexture;
   waterRippleMap: THREE.CanvasTexture;
+  waterNormalMap: THREE.CanvasTexture;
+  waterRoughnessMap: THREE.CanvasTexture;
+  waterAOMap: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
   particleMap: THREE.CanvasTexture;
   cityWindowMap: THREE.CanvasTexture;
+  cityWindowNormalMap: THREE.CanvasTexture;
+  cityWindowRoughnessMap: THREE.CanvasTexture;
+  cityWindowAOMap: THREE.CanvasTexture;
   cityWindowEmissiveMap: THREE.CanvasTexture;
   dispose: () => void;
 }
@@ -48,29 +64,26 @@ function makeSolidCanvas(size: number, color: string): HTMLCanvasElement {
 }
 
 /**
- * Generates a tileable tangent-space Sobel normal map and roughness map directly
- * from a loaded scanned albedo image. Darker crevices become higher roughness.
+ * Generates tileable tangent-space Sobel Normal, Roughness, and Cavity Ambient Occlusion
+ * maps directly from any heightfield luminance canvas. Reusable across scanned photos and
+ * procedural textures (roads, sidewalks, cobblestones, city windows, tire treads).
  */
-function buildNormalAndRoughnessFromImage(
-  img: HTMLImageElement,
+export function buildPBRMapsFromCanvas(
+  sourceCanvas: HTMLCanvasElement,
   size: number,
   normalStrength: number,
   roughMin: number,
-  roughMax: number
-): { albedoCanvas: HTMLCanvasElement; normalCanvas: HTMLCanvasElement; roughCanvas: HTMLCanvasElement } {
-  const albedoCanvas = document.createElement('canvas');
-  albedoCanvas.width = size;
-  albedoCanvas.height = size;
-  const aCtx = albedoCanvas.getContext('2d')!;
-  aCtx.drawImage(img, 0, 0, size, size);
-  const srcData = aCtx.getImageData(0, 0, size, size).data;
+  roughMax: number,
+  aoMin = 0.42,
+  aoMax = 1.0
+): { normalCanvas: HTMLCanvasElement; roughCanvas: HTMLCanvasElement; aoCanvas: HTMLCanvasElement } {
+  const sCtx = sourceCanvas.getContext('2d')!;
+  const srcData = sCtx.getImageData(0, 0, size, size).data;
 
   const lum = new Float32Array(size * size);
   for (let i = 0; i < size * size; i++) {
-    const r = srcData[i * 4];
-    const g = srcData[i * 4 + 1];
-    const b = srcData[i * 4 + 2];
-    lum[i] = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const p = i * 4;
+    lum[i] = (0.299 * srcData[p] + 0.587 * srcData[p + 1] + 0.114 * srcData[p + 2]) / 255;
   }
 
   const normalCanvas = document.createElement('canvas');
@@ -86,6 +99,13 @@ function buildNormalAndRoughnessFromImage(
   const rCtx = roughCanvas.getContext('2d')!;
   const rImg = rCtx.createImageData(size, size);
   const rData = rImg.data;
+
+  const aoCanvas = document.createElement('canvas');
+  aoCanvas.width = size;
+  aoCanvas.height = size;
+  const aCtx = aoCanvas.getContext('2d')!;
+  const aImg = aCtx.createImageData(size, size);
+  const aData = aImg.data;
 
   const sample = (x: number, y: number): number => {
     const wx = ((x % size) + size) % size;
@@ -116,19 +136,63 @@ function buildNormalAndRoughnessFromImage(
       nData[idx + 3] = 255;
 
       const h = lum[y * size + x];
+      // Roughness: deep crevices matte (roughMax), raised ridges pick up soft sheen (roughMin)
       const roughVal = Math.max(0, Math.min(1, roughMax - (roughMax - roughMin) * h));
       const rv = Math.round(roughVal * 255);
       rData[idx] = rv;
       rData[idx + 1] = rv;
       rData[idx + 2] = rv;
       rData[idx + 3] = 255;
+
+      // Ambient Occlusion: blend height cavity against neighborhood mean (2px & 5px radius)
+      const nearMean = (tl + t + tr + l + r + bl + b + br) * 0.125;
+      const wideMean =
+        (sample(x - 3, y) + sample(x + 3, y) + sample(x, y - 3) + sample(x, y + 3)) * 0.25;
+      const cavity = Math.max(0, (nearMean * 0.6 + wideMean * 0.4) - h);
+      const aoNorm = Math.max(0, Math.min(1, h * 0.55 + 0.45 - cavity * 1.35));
+      const av = Math.round((aoMin + (aoMax - aoMin) * aoNorm) * 255);
+      aData[idx] = av;
+      aData[idx + 1] = av;
+      aData[idx + 2] = av;
+      aData[idx + 3] = 255;
     }
   }
 
   nCtx.putImageData(nImg, 0, 0);
   rCtx.putImageData(rImg, 0, 0);
+  aCtx.putImageData(aImg, 0, 0);
+  return { normalCanvas, roughCanvas, aoCanvas };
+}
 
-  return { albedoCanvas, normalCanvas, roughCanvas };
+function buildNormalAndRoughnessFromImage(
+  img: HTMLImageElement,
+  size: number,
+  normalStrength: number,
+  roughMin: number,
+  roughMax: number,
+  aoMin = 0.4,
+  aoMax = 1.0
+): {
+  albedoCanvas: HTMLCanvasElement;
+  normalCanvas: HTMLCanvasElement;
+  roughCanvas: HTMLCanvasElement;
+  aoCanvas: HTMLCanvasElement;
+} {
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = size;
+  albedoCanvas.height = size;
+  const aCtx = albedoCanvas.getContext('2d')!;
+  aCtx.drawImage(img, 0, 0, size, size);
+  const { normalCanvas, roughCanvas, aoCanvas } = buildPBRMapsFromCanvas(
+    albedoCanvas,
+    size,
+    normalStrength,
+    roughMin,
+    roughMax,
+    aoMin,
+    aoMax
+  );
+  return { albedoCanvas, normalCanvas, roughCanvas, aoCanvas };
 }
 
 /**
@@ -626,6 +690,27 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   terrainRoughnessMap.wrapT = THREE.RepeatWrapping;
   terrainRoughnessMap.repeat.set(64, 64);
 
+  const terrainAOCanvas = document.createElement('canvas');
+  terrainAOCanvas.width = gSize;
+  terrainAOCanvas.height = gSize;
+  const taoCtx = terrainAOCanvas.getContext('2d')!;
+  const taoImg = taoCtx.createImageData(gSize, gSize);
+  const taoData = taoImg.data;
+  for (let i = 0; i < gSize * gSize; i++) {
+    const v = Math.round((0.52 + gHeights[i] * 0.48) * 255);
+    const p = i * 4;
+    taoData[p] = v;
+    taoData[p + 1] = v;
+    taoData[p + 2] = v;
+    taoData[p + 3] = 255;
+  }
+  taoCtx.putImageData(taoImg, 0, 0);
+  const terrainAOMap = new THREE.CanvasTexture(terrainAOCanvas);
+  terrainAOMap.wrapS = THREE.RepeatWrapping;
+  terrainAOMap.wrapT = THREE.RepeatWrapping;
+  terrainAOMap.repeat.set(64, 64);
+  terrainAOMap.channel = 0;
+
   // 1b. Procedural automotive paint metallic-flake & subtle clearcoat wear noise
   const cSize = 256;
   const paintHeights = new Float32Array(cSize * cSize);
@@ -692,6 +777,27 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   carPaintRoughnessMap.wrapT = THREE.RepeatWrapping;
   carPaintRoughnessMap.repeat.set(3, 3);
 
+  const carPaintAOCanvas = document.createElement('canvas');
+  carPaintAOCanvas.width = cSize;
+  carPaintAOCanvas.height = cSize;
+  const cpaoCtx = carPaintAOCanvas.getContext('2d')!;
+  const cpaoImg = cpaoCtx.createImageData(cSize, cSize);
+  const cpaoData = cpaoImg.data;
+  for (let i = 0; i < cSize * cSize; i++) {
+    const v = Math.round((0.8 + paintHeights[i] * 0.2) * 255);
+    const p = i * 4;
+    cpaoData[p] = v;
+    cpaoData[p + 1] = v;
+    cpaoData[p + 2] = v;
+    cpaoData[p + 3] = 255;
+  }
+  cpaoCtx.putImageData(cpaoImg, 0, 0);
+  const carPaintAOMap = new THREE.CanvasTexture(carPaintAOCanvas);
+  carPaintAOMap.wrapS = THREE.RepeatWrapping;
+  carPaintAOMap.wrapT = THREE.RepeatWrapping;
+  carPaintAOMap.repeat.set(3, 3);
+  carPaintAOMap.channel = 0;
+
   // 1c. Sandblasted powder-coat & rubber micro-grit noise for frames, cages, armor & tires
   const chHeights = new Float32Array(cSize * cSize);
   const chCanvas = document.createElement('canvas');
@@ -700,6 +806,18 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const chCtx = chCanvas.getContext('2d')!;
   const chImg = chCtx.createImageData(cSize, cSize);
   const chData = chImg.data;
+  const chRoughCanvas = document.createElement('canvas');
+  chRoughCanvas.width = cSize;
+  chRoughCanvas.height = cSize;
+  const chrCtx = chRoughCanvas.getContext('2d')!;
+  const chrImg = chrCtx.createImageData(cSize, cSize);
+  const chrData = chrImg.data;
+  const chAOCanvas = document.createElement('canvas');
+  chAOCanvas.width = cSize;
+  chAOCanvas.height = cSize;
+  const chaoCtx = chAOCanvas.getContext('2d')!;
+  const chaoImg = chaoCtx.createImageData(cSize, cSize);
+  const chaoData = chaoImg.data;
   for (let y = 0; y < cSize; y++) {
     const v = y / cSize;
     for (let x = 0; x < cSize; x++) {
@@ -711,14 +829,26 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const idx = y * cSize + x;
       chHeights[idx] = h;
       const av = Math.round(186 + h * 69);
+      const rv = Math.round((0.88 - h * 0.3) * 255);
+      const ao = Math.round((0.62 + h * 0.38) * 255);
       const p = idx * 4;
       chData[p] = av;
       chData[p + 1] = av;
       chData[p + 2] = av;
       chData[p + 3] = 255;
+      chrData[p] = rv;
+      chrData[p + 1] = rv;
+      chrData[p + 2] = rv;
+      chrData[p + 3] = 255;
+      chaoData[p] = ao;
+      chaoData[p + 1] = ao;
+      chaoData[p + 2] = ao;
+      chaoData[p + 3] = 255;
     }
   }
   chCtx.putImageData(chImg, 0, 0);
+  chrCtx.putImageData(chrImg, 0, 0);
+  chaoCtx.putImageData(chaoImg, 0, 0);
   const chNormalCanvas = buildHeightfieldNormalCanvas(chHeights, cSize, 2.1);
 
   const chassisNoiseMap = new THREE.CanvasTexture(chCanvas);
@@ -733,6 +863,17 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   chassisNormalMap.wrapT = THREE.RepeatWrapping;
   chassisNormalMap.repeat.set(3, 3);
   chassisNormalMap.anisotropy = maxAnisotropy;
+
+  const chassisRoughnessMap = new THREE.CanvasTexture(chRoughCanvas);
+  chassisRoughnessMap.wrapS = THREE.RepeatWrapping;
+  chassisRoughnessMap.wrapT = THREE.RepeatWrapping;
+  chassisRoughnessMap.repeat.set(3, 3);
+
+  const chassisAOMap = new THREE.CanvasTexture(chAOCanvas);
+  chassisAOMap.wrapS = THREE.RepeatWrapping;
+  chassisAOMap.wrapT = THREE.RepeatWrapping;
+  chassisAOMap.repeat.set(3, 3);
+  chassisAOMap.channel = 0;
 
   // 2. Monster truck deep chevron tire tread albedo texture
   const tireCanvas = document.createElement('canvas');
@@ -766,6 +907,24 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   tireTreadMap.colorSpace = THREE.SRGBColorSpace;
   tireTreadMap.anisotropy = maxAnisotropy;
 
+  const tirePBR = buildPBRMapsFromCanvas(tireCanvas, 256, 3.8, 0.72, 0.98, 0.32, 1.0);
+  const tireTreadNormalMap = new THREE.CanvasTexture(tirePBR.normalCanvas);
+  tireTreadNormalMap.wrapS = THREE.RepeatWrapping;
+  tireTreadNormalMap.wrapT = THREE.RepeatWrapping;
+  tireTreadNormalMap.repeat.set(1, 3);
+  tireTreadNormalMap.anisotropy = maxAnisotropy;
+
+  const tireTreadRoughnessMap = new THREE.CanvasTexture(tirePBR.roughCanvas);
+  tireTreadRoughnessMap.wrapS = THREE.RepeatWrapping;
+  tireTreadRoughnessMap.wrapT = THREE.RepeatWrapping;
+  tireTreadRoughnessMap.repeat.set(1, 3);
+
+  const tireTreadAOMap = new THREE.CanvasTexture(tirePBR.aoCanvas);
+  tireTreadAOMap.wrapS = THREE.RepeatWrapping;
+  tireTreadAOMap.wrapT = THREE.RepeatWrapping;
+  tireTreadAOMap.repeat.set(1, 3);
+  tireTreadAOMap.channel = 0;
+
   // 3. Scanned weathered timber planks (albedo + Sobel normal + roughness)
   const woodCanvas = document.createElement('canvas');
   woodCanvas.width = 512;
@@ -796,14 +955,21 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   woodRoughnessMap.wrapS = THREE.RepeatWrapping;
   woodRoughnessMap.wrapT = THREE.RepeatWrapping;
 
+  const woodAOMap = new THREE.CanvasTexture(makeSolidCanvas(512, '#ffffff'));
+  woodAOMap.wrapS = THREE.RepeatWrapping;
+  woodAOMap.wrapT = THREE.RepeatWrapping;
+  woodAOMap.channel = 0;
+
   loadImage(scannedWoodUrl, (img) => {
     if (disposed) return;
-    const { albedoCanvas, normalCanvas, roughCanvas } = buildNormalAndRoughnessFromImage(
+    const { albedoCanvas, normalCanvas, roughCanvas, aoCanvas } = buildNormalAndRoughnessFromImage(
       img,
       512,
       2.6,
       0.66,
-      0.96
+      0.96,
+      0.4,
+      1.0
     );
     woodPlankMap.image = albedoCanvas;
     woodPlankMap.needsUpdate = true;
@@ -811,6 +977,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     woodNormalMap.needsUpdate = true;
     woodRoughnessMap.image = roughCanvas;
     woodRoughnessMap.needsUpdate = true;
+    woodAOMap.image = aoCanvas;
+    woodAOMap.needsUpdate = true;
   });
 
   // 4. Scanned furrowed tree bark (albedo + Sobel normal + roughness)
@@ -842,14 +1010,22 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   barkRoughnessMap.wrapT = THREE.RepeatWrapping;
   barkRoughnessMap.repeat.set(1, 2);
 
+  const barkAOMap = new THREE.CanvasTexture(makeSolidCanvas(512, '#ffffff'));
+  barkAOMap.wrapS = THREE.RepeatWrapping;
+  barkAOMap.wrapT = THREE.RepeatWrapping;
+  barkAOMap.repeat.set(1, 2);
+  barkAOMap.channel = 0;
+
   loadImage(scannedBarkUrl, (img) => {
     if (disposed) return;
-    const { albedoCanvas, normalCanvas, roughCanvas } = buildNormalAndRoughnessFromImage(
+    const { albedoCanvas, normalCanvas, roughCanvas, aoCanvas } = buildNormalAndRoughnessFromImage(
       img,
       512,
       3.4,
       0.78,
-      0.98
+      0.98,
+      0.34,
+      1.0
     );
     barkMap.image = albedoCanvas;
     barkMap.needsUpdate = true;
@@ -857,6 +1033,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     barkNormalMap.needsUpdate = true;
     barkRoughnessMap.image = roughCanvas;
     barkRoughnessMap.needsUpdate = true;
+    barkAOMap.image = aoCanvas;
+    barkAOMap.needsUpdate = true;
   });
 
   // 5. Scanned fractured granite rock / stone (albedo + Sobel normal + roughness)
@@ -886,14 +1064,21 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   rockRoughnessMap.wrapS = THREE.RepeatWrapping;
   rockRoughnessMap.wrapT = THREE.RepeatWrapping;
 
+  const rockAOMap = new THREE.CanvasTexture(makeSolidCanvas(512, '#ffffff'));
+  rockAOMap.wrapS = THREE.RepeatWrapping;
+  rockAOMap.wrapT = THREE.RepeatWrapping;
+  rockAOMap.channel = 0;
+
   loadImage(scannedRockUrl, (img) => {
     if (disposed) return;
-    const { albedoCanvas, normalCanvas, roughCanvas } = buildNormalAndRoughnessFromImage(
+    const { albedoCanvas, normalCanvas, roughCanvas, aoCanvas } = buildNormalAndRoughnessFromImage(
       img,
       512,
       3.0,
       0.74,
-      0.98
+      0.98,
+      0.38,
+      1.0
     );
     rockMap.image = albedoCanvas;
     rockMap.needsUpdate = true;
@@ -901,6 +1086,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     rockNormalMap.needsUpdate = true;
     rockRoughnessMap.image = roughCanvas;
     rockRoughnessMap.needsUpdate = true;
+    rockAOMap.image = aoCanvas;
+    rockAOMap.needsUpdate = true;
   });
 
   // 6. Dense composite alpha-cutout botanical leaf cluster (neutral for green/gold/blossom tinting)
@@ -971,14 +1158,34 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   waterRippleMap.colorSpace = THREE.SRGBColorSpace;
   waterRippleMap.anisotropy = maxAnisotropy;
 
+  const waterPBR = buildPBRMapsFromCanvas(waterCanvas, 256, 2.0, 0.08, 0.28, 0.72, 1.0);
+  const waterNormalMap = new THREE.CanvasTexture(waterPBR.normalCanvas);
+  waterNormalMap.wrapS = THREE.RepeatWrapping;
+  waterNormalMap.wrapT = THREE.RepeatWrapping;
+  waterNormalMap.repeat.set(54, 54);
+  waterNormalMap.anisotropy = maxAnisotropy;
+
+  const waterRoughnessMap = new THREE.CanvasTexture(waterPBR.roughCanvas);
+  waterRoughnessMap.wrapS = THREE.RepeatWrapping;
+  waterRoughnessMap.wrapT = THREE.RepeatWrapping;
+  waterRoughnessMap.repeat.set(54, 54);
+
+  const waterAOMap = new THREE.CanvasTexture(waterPBR.aoCanvas);
+  waterAOMap.wrapS = THREE.RepeatWrapping;
+  waterAOMap.wrapT = THREE.RepeatWrapping;
+  waterAOMap.repeat.set(54, 54);
+  waterAOMap.channel = 0;
+
   // 9. Soft radial contact shadow beneath monster truck
   const shadowCanvas = document.createElement('canvas');
   shadowCanvas.width = 128;
   shadowCanvas.height = 128;
   const sCtx = shadowCanvas.getContext('2d')!;
-  const sGrad = sCtx.createRadialGradient(64, 64, 12, 64, 64, 62);
+  const sGrad = sCtx.createRadialGradient(64, 64, 8, 64, 64, 63);
   sGrad.addColorStop(0, 'rgba(10, 16, 12, 0.72)');
-  sGrad.addColorStop(0.55, 'rgba(10, 16, 12, 0.34)');
+  sGrad.addColorStop(0.32, 'rgba(10, 16, 12, 0.56)');
+  sGrad.addColorStop(0.58, 'rgba(10, 16, 12, 0.3)');
+  sGrad.addColorStop(0.82, 'rgba(10, 16, 12, 0.09)');
   sGrad.addColorStop(1, 'rgba(10, 16, 12, 0)');
   sCtx.fillStyle = sGrad;
   sCtx.fillRect(0, 0, 128, 128);
@@ -1060,6 +1267,24 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   cityWindowMap.colorSpace = THREE.SRGBColorSpace;
   cityWindowMap.anisotropy = maxAnisotropy;
 
+  const cityPBR = buildPBRMapsFromCanvas(winCanvas, 256, 2.8, 0.14, 0.72, 0.48, 1.0);
+  const cityWindowNormalMap = new THREE.CanvasTexture(cityPBR.normalCanvas);
+  cityWindowNormalMap.wrapS = THREE.RepeatWrapping;
+  cityWindowNormalMap.wrapT = THREE.RepeatWrapping;
+  cityWindowNormalMap.repeat.set(1, 2);
+  cityWindowNormalMap.anisotropy = maxAnisotropy;
+
+  const cityWindowRoughnessMap = new THREE.CanvasTexture(cityPBR.roughCanvas);
+  cityWindowRoughnessMap.wrapS = THREE.RepeatWrapping;
+  cityWindowRoughnessMap.wrapT = THREE.RepeatWrapping;
+  cityWindowRoughnessMap.repeat.set(1, 2);
+
+  const cityWindowAOMap = new THREE.CanvasTexture(cityPBR.aoCanvas);
+  cityWindowAOMap.wrapS = THREE.RepeatWrapping;
+  cityWindowAOMap.wrapT = THREE.RepeatWrapping;
+  cityWindowAOMap.repeat.set(1, 2);
+  cityWindowAOMap.channel = 0;
+
   const cityWindowEmissiveMap = new THREE.CanvasTexture(emCanvas);
   cityWindowEmissiveMap.wrapS = THREE.RepeatWrapping;
   cityWindowEmissiveMap.wrapT = THREE.RepeatWrapping;
@@ -1071,58 +1296,90 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     terrainDetailMap,
     terrainNormalMap,
     terrainRoughnessMap,
+    terrainAOMap,
     carPaintNoiseMap,
     carPaintNormalMap,
     carPaintRoughnessMap,
+    carPaintAOMap,
     chassisNoiseMap,
     chassisNormalMap,
+    chassisRoughnessMap,
+    chassisAOMap,
     tireTreadMap,
+    tireTreadNormalMap,
+    tireTreadRoughnessMap,
+    tireTreadAOMap,
     woodPlankMap,
     woodNormalMap,
     woodRoughnessMap,
+    woodAOMap,
     barkMap,
     barkNormalMap,
     barkRoughnessMap,
+    barkAOMap,
     rockMap,
     rockNormalMap,
     rockRoughnessMap,
+    rockAOMap,
     leafClusterMap,
     pineBranchMap,
     pineFrostBranchMap,
     pineBranchTintMap,
     waterRippleMap,
+    waterNormalMap,
+    waterRoughnessMap,
+    waterAOMap,
     contactShadowMap,
     particleMap,
     cityWindowMap,
+    cityWindowNormalMap,
+    cityWindowRoughnessMap,
+    cityWindowAOMap,
     cityWindowEmissiveMap,
     dispose: () => {
       disposed = true;
       terrainDetailMap.dispose();
       terrainNormalMap.dispose();
       terrainRoughnessMap.dispose();
+      terrainAOMap.dispose();
       carPaintNoiseMap.dispose();
       carPaintNormalMap.dispose();
       carPaintRoughnessMap.dispose();
+      carPaintAOMap.dispose();
       chassisNoiseMap.dispose();
       chassisNormalMap.dispose();
+      chassisRoughnessMap.dispose();
+      chassisAOMap.dispose();
       tireTreadMap.dispose();
+      tireTreadNormalMap.dispose();
+      tireTreadRoughnessMap.dispose();
+      tireTreadAOMap.dispose();
       woodPlankMap.dispose();
       woodNormalMap.dispose();
       woodRoughnessMap.dispose();
+      woodAOMap.dispose();
       barkMap.dispose();
       barkNormalMap.dispose();
       barkRoughnessMap.dispose();
+      barkAOMap.dispose();
       rockMap.dispose();
       rockNormalMap.dispose();
       rockRoughnessMap.dispose();
+      rockAOMap.dispose();
       leafClusterMap.dispose();
       pineBranchMap.dispose();
       pineFrostBranchMap.dispose();
       pineBranchTintMap.dispose();
       waterRippleMap.dispose();
+      waterNormalMap.dispose();
+      waterRoughnessMap.dispose();
+      waterAOMap.dispose();
       contactShadowMap.dispose();
       particleMap.dispose();
       cityWindowMap.dispose();
+      cityWindowNormalMap.dispose();
+      cityWindowRoughnessMap.dispose();
+      cityWindowAOMap.dispose();
       cityWindowEmissiveMap.dispose();
     },
   };

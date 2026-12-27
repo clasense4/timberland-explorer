@@ -36,6 +36,8 @@ export function createRallyCar(
       normalMap: textures.carPaintNormalMap,
       normalScale: new THREE.Vector2(0.12, 0.12),
       roughnessMap: textures.carPaintRoughnessMap,
+      aoMap: textures.carPaintAOMap,
+      aoMapIntensity: 0.38,
       roughness: 1.0,
       metalness: 0.48,
       clearcoat: 1.0,
@@ -50,6 +52,8 @@ export function createRallyCar(
       normalMap: textures.carPaintNormalMap,
       normalScale: new THREE.Vector2(0.12, 0.12),
       roughnessMap: textures.carPaintRoughnessMap,
+      aoMap: textures.carPaintAOMap,
+      aoMapIntensity: 0.38,
       roughness: 1.0,
       metalness: 0.58,
     })
@@ -61,7 +65,10 @@ export function createRallyCar(
       map: textures.chassisNoiseMap,
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.28, 0.28),
-      roughness: 0.42,
+      roughnessMap: textures.chassisRoughnessMap,
+      aoMap: textures.chassisAOMap,
+      aoMapIntensity: 0.65,
+      roughness: 1.0,
       metalness: 0.35,
     })
   );
@@ -90,9 +97,12 @@ export function createRallyCar(
     new THREE.MeshStandardMaterial({
       color: 0x16181c,
       map: textures.tireTreadMap,
-      normalMap: textures.chassisNormalMap,
-      normalScale: new THREE.Vector2(0.42, 0.42),
-      roughness: 0.82,
+      normalMap: textures.tireTreadNormalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: textures.tireTreadRoughnessMap,
+      aoMap: textures.tireTreadAOMap,
+      aoMapIntensity: 0.85,
+      roughness: 1.0,
       metalness: 0.05,
     })
   );

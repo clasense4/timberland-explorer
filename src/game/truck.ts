@@ -56,6 +56,8 @@ export function createMonsterTruck(
       normalMap: textures.carPaintNormalMap,
       normalScale: new THREE.Vector2(0.16, 0.16),
       roughnessMap: textures.carPaintRoughnessMap,
+      aoMap: textures.carPaintAOMap,
+      aoMapIntensity: 0.38,
       roughness: 1.0,
       metalness: 0.35,
       clearcoat: 1.0,
@@ -70,6 +72,8 @@ export function createMonsterTruck(
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.14, 0.14),
       roughnessMap: textures.carPaintRoughnessMap,
+      aoMap: textures.carPaintAOMap,
+      aoMapIntensity: 0.38,
       roughness: 1.0,
       metalness: 0.45,
     })
@@ -81,7 +85,10 @@ export function createMonsterTruck(
       map: textures.chassisNoiseMap,
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.32, 0.32),
-      roughness: 0.78,
+      roughnessMap: textures.chassisRoughnessMap,
+      aoMap: textures.chassisAOMap,
+      aoMapIntensity: 0.65,
+      roughness: 1.0,
       metalness: 0.25,
     })
   );
@@ -110,9 +117,12 @@ export function createMonsterTruck(
     new THREE.MeshStandardMaterial({
       color: 0x1e2024,
       map: textures.tireTreadMap,
-      normalMap: textures.chassisNormalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.88,
+      normalMap: textures.tireTreadNormalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: textures.tireTreadRoughnessMap,
+      aoMap: textures.tireTreadAOMap,
+      aoMapIntensity: 0.85,
+      roughness: 1.0,
       metalness: 0.04,
     })
   );

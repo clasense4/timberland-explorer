@@ -546,7 +546,10 @@ export function createNpcTrafficRig(
       map: textures.chassisNoiseMap,
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.28, 0.28),
-      roughness: 0.8,
+      roughnessMap: textures.chassisRoughnessMap,
+      aoMap: textures.chassisAOMap,
+      aoMapIntensity: 0.65,
+      roughness: 1.0,
       metalness: 0.25,
     })
   );
@@ -557,9 +560,12 @@ export function createNpcTrafficRig(
     new THREE.MeshStandardMaterial({
       color: 0x1c1e22,
       map: textures.tireTreadMap,
-      normalMap: textures.chassisNormalMap,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughness: 0.88,
+      normalMap: textures.tireTreadNormalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: textures.tireTreadRoughnessMap,
+      aoMap: textures.tireTreadAOMap,
+      aoMapIntensity: 0.85,
+      roughness: 1.0,
       metalness: 0.04,
     })
   );
@@ -650,6 +656,8 @@ export function createNpcTrafficRig(
         normalMap: textures.carPaintNormalMap,
         normalScale: new THREE.Vector2(0.14, 0.14),
         roughnessMap: textures.carPaintRoughnessMap,
+        aoMap: textures.carPaintAOMap,
+        aoMapIntensity: 0.38,
         roughness: 1.0,
         metalness: 0.25,
       })
@@ -660,7 +668,10 @@ export function createNpcTrafficRig(
         map: textures.carPaintNoiseMap,
         normalMap: textures.carPaintNormalMap,
         normalScale: new THREE.Vector2(0.12, 0.12),
-        roughness: 0.38,
+        roughnessMap: textures.carPaintRoughnessMap,
+        aoMap: textures.carPaintAOMap,
+        aoMapIntensity: 0.38,
+        roughness: 1.0,
         metalness: 0.3,
         emissive: isFriend ? accentHex : 0x000000,
         emissiveIntensity: isFriend ? 0.2 : 0,
