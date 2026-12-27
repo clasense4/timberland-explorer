@@ -20,7 +20,15 @@ import {
   type RampSample,
 } from './terrain';
 import { createProceduralTextures } from './textures';
-import { updateSSSLighting } from './sss';
+import { setSSSEnabled, updateSSSLighting } from './sss';
+import {
+  PlanarReflectionRig,
+  opticsGlobalUniforms,
+  setFresnelRimEnabled,
+  setWaterCausticsEnabled,
+  updateOpticsLighting,
+} from './optics';
+import { PostFxPipeline } from './postfx';
 import { createMonsterTruck } from './truck';
 import { MultiplayerClient } from './network';
 import {
@@ -29,22 +37,24 @@ import {
   createSoccerBallTexture,
   type RoofTopperRig,
 } from './toppers';
-import type {
-  CameraMode,
-  EmoteId,
-  HudSnapshot,
-  InputState,
-  MapId,
-  MultiplayerStatus,
-  MusicTrackId,
-  PhotoFilter,
-  PlayerRecords,
-  RemotePlayerMarker,
-  RemotePlayerSnapshot,
-  RoofTopperId,
-  TimeOfDay,
-  TruckColorId,
-  VehicleType,
+import {
+  DEFAULT_GRAPHICS_SETTINGS,
+  type CameraMode,
+  type EmoteId,
+  type GraphicsSettings,
+  type HudSnapshot,
+  type InputState,
+  type MapId,
+  type MultiplayerStatus,
+  type MusicTrackId,
+  type PhotoFilter,
+  type PlayerRecords,
+  type RemotePlayerMarker,
+  type RemotePlayerSnapshot,
+  type RoofTopperId,
+  type TimeOfDay,
+  type TruckColorId,
+  type VehicleType,
 } from './types';
 import { createNpcTrafficRig } from './npcVehicles';
 import { createWorldProps } from './worldProps';
@@ -541,6 +551,9 @@ export class MonsterTruckGameEngine {
   private camera: THREE.PerspectiveCamera;
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
+  private reflectionRig: PlanarReflectionRig | null = null;
+  private postFx: PostFxPipeline | null = null;
+  private opticsElapsed = 0;
   private fog: THREE.FogExp2;
   private envRT: THREE.WebGLRenderTarget;
 
@@ -683,6 +696,8 @@ export class MonsterTruckGameEngine {
   private photoMode = false;
   private photoFilter: PhotoFilter = 'none';
   private webglLost = false;
+  private graphicsSettings: GraphicsSettings = { ...DEFAULT_GRAPHICS_SETTINGS };
+  private noiseTextures = new Set<THREE.Texture>();
 
   // Loop & lifecycle
   private isSoftwareGl: boolean;
@@ -690,6 +705,10 @@ export class MonsterTruckGameEngine {
   private frameId = 0;
   private disposed = false;
   private hudTimer = 0;
+  private fpsFrames = 0;
+  private fpsAccumMs = 0;
+  private fpsLastTime = performance.now();
+  private currentFps = 0;
   private particleEmitTimer = 0;
   private animalCheckTimer = 0;
   private resizeObserver: ResizeObserver | null = null;
@@ -779,6 +798,7 @@ export class MonsterTruckGameEngine {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = initialPreset.isNight ? 0.1 : this.timeOfDay === 'sunset' ? 0.18 : 0.22;
     pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(62, width / height, 0.3, 2400);
@@ -809,10 +829,17 @@ export class MonsterTruckGameEngine {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
     updateSSSLighting(this.sunLight, this.camera, initialPreset.isNight);
+    if (!this.isSoftwareGl) {
+      this.reflectionRig = new PlanarReflectionRig(width, height);
+      this.postFx = new PostFxPipeline(this.renderer, width, height);
+    }
 
     // 5. Procedural Textures, Terrain, Monster Truck & Forest Props
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.textures = createProceduralTextures(maxAniso);
+    this.noiseTextures.add(this.textures.terrainDetailMap);
+    this.noiseTextures.add(this.textures.carPaintNoiseMap);
+    this.noiseTextures.add(this.textures.chassisNoiseMap);
 
     this.terrainRig = createTerrainAndWater(this.textures, this.mapId);
     this.scene.add(this.terrainRig.group);
@@ -865,8 +892,9 @@ export class MonsterTruckGameEngine {
     this.ballGeo = new THREE.SphereGeometry(this.ballRadius, 24, 18);
     this.ballMat = new THREE.MeshStandardMaterial({
       map: this.ballTex,
-      roughness: 0.42,
-      metalness: 0.04,
+      roughness: 0.72,
+      metalness: 0.0,
+      envMapIntensity: 0.25,
     });
     this.ballMesh = new THREE.Mesh(this.ballGeo, this.ballMat);
     this.ballMesh.castShadow = true;
@@ -1247,6 +1275,8 @@ export class MonsterTruckGameEngine {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.reflectionRig?.resize(width, height);
+    this.postFx?.resize(width, height);
   };
 
   public setInputKey(key: keyof InputState, down: boolean): void {
@@ -1284,6 +1314,7 @@ export class MonsterTruckGameEngine {
     }
     rig.root.scale.setScalar(spec.scale);
     rig.setLightsNightMode(getSkyPreset(this.mapId, this.timeOfDay).isNight);
+    this.applyGraphicsToObject(rig.root, false);
     return rig;
   }
 
@@ -1437,6 +1468,9 @@ export class MonsterTruckGameEngine {
     this.npcTraffic = createNpcTrafficRig(this.textures, mapId);
     this.npcTraffic.setFriendsEnabled(this.companionsEnabled);
     this.scene.add(this.npcTraffic.group);
+    this.applyGraphicsToObject(this.terrainRig.group, false);
+    this.applyGraphicsToObject(this.worldProps.group, false);
+    this.applyGraphicsToObject(this.npcTraffic.group, false);
 
     // Apply matching sky & lighting palette
     this.setTimeOfDay(this.timeOfDay);
@@ -1488,8 +1522,118 @@ export class MonsterTruckGameEngine {
     this.hemiLight.color.setHex(p.hemiSky);
     this.hemiLight.groundColor.setHex(p.hemiGround);
     this.hemiLight.intensity = p.hemiIntensity;
+    this.scene.environmentIntensity = p.isNight ? 0.1 : presetKey === 'sunset' ? 0.18 : 0.22;
     this.truck.setLightsNightMode(p.isNight);
     updateSSSLighting(this.sunLight, this.camera, p.isNight);
+  }
+
+  public setGraphicsSettings(next: GraphicsSettings): void {
+    const prevSoftShadow = this.graphicsSettings.softShadow;
+    this.graphicsSettings = { ...next };
+
+    setSSSEnabled(next.subsurfaceScattering);
+    setWaterCausticsEnabled(next.waterCaustics);
+    setFresnelRimEnabled(next.fresnelRimLight);
+
+    if (!next.planarReflections) {
+      opticsGlobalUniforms.uReflEnabled.value = 0.0;
+    }
+
+    const shadowChanged = prevSoftShadow !== next.softShadow;
+    if (!this.isSoftwareGl) {
+      if (next.softShadow) {
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.sunLight.shadow.radius = 4.2;
+      } else {
+        this.renderer.shadowMap.type = THREE.BasicShadowMap;
+        this.sunLight.shadow.radius = 1.0;
+      }
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+
+    this.applyGraphicsToObject(this.scene, shadowChanged);
+    this.emitHud();
+  }
+
+  private applyGraphicsToObject(root: THREE.Object3D, shadowModeChanged: boolean): void {
+    const s = this.graphicsSettings;
+    const seen = new Set<THREE.Material>();
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (let i = 0; i < mats.length; i++) {
+        const m = mats[i];
+        if (!m || seen.has(m)) continue;
+        seen.add(m);
+        if (m instanceof THREE.MeshStandardMaterial) {
+          let orig = m.userData.__gfxOrig as
+            | {
+                map: THREE.Texture | null;
+                isNoiseMap: boolean;
+                normalMap: THREE.Texture | null;
+                roughnessMap: THREE.Texture | null;
+                aoMap: THREE.Texture | null;
+                roughness: number;
+                fallbackRoughness: number;
+              }
+            | undefined;
+          if (!orig) {
+            const isNoiseMap = m.map !== null && this.noiseTextures.has(m.map);
+            let fallbackRoughness = m.roughness;
+            if (m.roughnessMap === this.textures.carPaintRoughnessMap) {
+              fallbackRoughness = 0.48;
+            } else if (m.roughnessMap === this.textures.waterRoughnessMap) {
+              fallbackRoughness = 0.28;
+            } else if (m.roughnessMap) {
+              fallbackRoughness = 0.85;
+            }
+            orig = {
+              map: m.map,
+              isNoiseMap,
+              normalMap: m.normalMap,
+              roughnessMap: m.roughnessMap,
+              aoMap: m.aoMap,
+              roughness: m.roughness,
+              fallbackRoughness,
+            };
+            m.userData.__gfxOrig = orig;
+          }
+
+          let needsRecompile = shadowModeChanged;
+          const nextMap = orig.isNoiseMap ? (s.proceduralNoise ? orig.map : null) : orig.map;
+          if (m.map !== nextMap) {
+            m.map = nextMap;
+            needsRecompile = true;
+          }
+
+          const nextNormal = s.normalMapping ? orig.normalMap : null;
+          if (m.normalMap !== nextNormal) {
+            m.normalMap = nextNormal;
+            needsRecompile = true;
+          }
+
+          const nextRoughMap = s.roughnessMap ? orig.roughnessMap : null;
+          if (m.roughnessMap !== nextRoughMap) {
+            m.roughnessMap = nextRoughMap;
+            needsRecompile = true;
+          }
+          m.roughness = s.roughnessMap ? orig.roughness : orig.fallbackRoughness;
+
+          const nextAo = s.ambientOcclusion ? orig.aoMap : null;
+          if (m.aoMap !== nextAo) {
+            m.aoMap = nextAo;
+            needsRecompile = true;
+          }
+
+          if (needsRecompile) {
+            m.needsUpdate = true;
+          }
+        } else if (shadowModeChanged) {
+          m.needsUpdate = true;
+        }
+      }
+    });
   }
 
   public setCameraMode(mode: CameraMode): void {
@@ -1757,7 +1901,44 @@ export class MonsterTruckGameEngine {
 
   public capturePhoto(filter: PhotoFilter = this.photoFilter): void {
     this.audio.playCameraShutter();
-    this.renderer.render(this.scene, this.camera);
+    const p = getSkyPreset(this.mapId, this.timeOfDay);
+    updateOpticsLighting(
+      this.sunLight,
+      this.hemiLight,
+      this.camera,
+      this.opticsElapsed,
+      this.terrainRig.waterMesh.position.y,
+      p.isNight
+    );
+    if (this.graphicsSettings.planarReflections) {
+      this.reflectionRig?.render(
+        this.renderer,
+        this.scene,
+        this.camera,
+        this.terrainRig.waterMesh,
+        this.terrainRig.waterMesh.position.y,
+        [this.helperArrowGroup]
+      );
+    } else {
+      opticsGlobalUniforms.uReflEnabled.value = 0.0;
+    }
+    if (this.postFx) {
+      this.postFx.render(this.scene, {
+        camera: this.camera,
+        sunLight: this.sunLight,
+        fogColor: this.fog.color,
+        fogDensity: this.fog.density,
+        elapsed: this.opticsElapsed,
+        waterLevel: this.terrainRig.waterMesh.position.y,
+        isNight: p.isNight,
+        isSunset: this.timeOfDay === 'sunset',
+        volumetricFog: this.graphicsSettings.volumetricFog,
+        emissiveBloom: this.graphicsSettings.emissiveBloom,
+        filmicToneMapping: this.graphicsSettings.filmicToneMapping,
+      });
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     const srcCanvas = this.renderer.domElement;
     const out = document.createElement('canvas');
     out.width = srcCanvas.width;
@@ -3372,6 +3553,7 @@ export class MonsterTruckGameEngine {
       boostPadActive: this.boostPadTimer > 0,
       records: { ...this.records },
       recordToast: this.recordToast,
+      fps: this.currentFps,
     });
   }
 
@@ -3410,6 +3592,19 @@ export class MonsterTruckGameEngine {
 
   private tick = (): void => {
     if (this.disposed) return;
+    const nowMs = performance.now();
+    const frameMs = nowMs - this.fpsLastTime;
+    this.fpsLastTime = nowMs;
+    if (frameMs > 0 && frameMs < 1500) {
+      this.fpsAccumMs += frameMs;
+      this.fpsFrames += 1;
+      if (this.fpsAccumMs >= 350) {
+        this.currentFps = Math.round((this.fpsFrames * 1000) / this.fpsAccumMs);
+        this.fpsFrames = 0;
+        this.fpsAccumMs = 0;
+      }
+    }
+
     const rawDelta = this.clock.getDelta();
     const dt = Math.min(rawDelta, 0.05);
     const elapsed = this.clock.elapsedTime;
@@ -3685,6 +3880,16 @@ export class MonsterTruckGameEngine {
     }
 
     this.updateCamera(dt);
+    this.opticsElapsed += dt;
+    const opticsPreset = getSkyPreset(this.mapId, this.timeOfDay);
+    updateOpticsLighting(
+      this.sunLight,
+      this.hemiLight,
+      this.camera,
+      this.opticsElapsed,
+      this.terrainRig.waterMesh.position.y,
+      opticsPreset.isNight
+    );
 
     this.hudTimer += dt;
     if (this.hudTimer >= 0.065) {
@@ -3692,7 +3897,35 @@ export class MonsterTruckGameEngine {
       this.emitHud();
     }
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.graphicsSettings.planarReflections) {
+      this.reflectionRig?.render(
+        this.renderer,
+        this.scene,
+        this.camera,
+        this.terrainRig.waterMesh,
+        this.terrainRig.waterMesh.position.y,
+        [this.helperArrowGroup]
+      );
+    } else {
+      opticsGlobalUniforms.uReflEnabled.value = 0.0;
+    }
+    if (this.postFx) {
+      this.postFx.render(this.scene, {
+        camera: this.camera,
+        sunLight: this.sunLight,
+        fogColor: this.fog.color,
+        fogDensity: this.fog.density,
+        elapsed: this.opticsElapsed,
+        waterLevel: this.terrainRig.waterMesh.position.y,
+        isNight: opticsPreset.isNight,
+        isSunset: this.timeOfDay === 'sunset',
+        volumetricFog: this.graphicsSettings.volumetricFog,
+        emissiveBloom: this.graphicsSettings.emissiveBloom,
+        filmicToneMapping: this.graphicsSettings.filmicToneMapping,
+      });
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     this.scheduleNextTick();
   };
 
@@ -3721,6 +3954,10 @@ export class MonsterTruckGameEngine {
     this.npcTraffic.dispose();
     this.worldProps.dispose();
     this.terrainRig.dispose();
+    this.reflectionRig?.dispose();
+    this.reflectionRig = null;
+    this.postFx?.dispose();
+    this.postFx = null;
     this.textures.dispose();
     this.particleGeo.dispose();
     this.particleMat.dispose();

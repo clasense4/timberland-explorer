@@ -12,13 +12,19 @@ export interface SSSGlobalUniforms {
   uSssSunDirView: { value: THREE.Vector3 };
   uSssSunColor: { value: THREE.Color };
   uSssSunStrength: { value: number };
+  uSssEnabled: { value: number };
 }
 
 export const sssGlobalUniforms: SSSGlobalUniforms = {
   uSssSunDirView: { value: new THREE.Vector3(0.45, 0.72, 0.52).normalize() },
   uSssSunColor: { value: new THREE.Color(0xfff4d8) },
   uSssSunStrength: { value: 1.0 },
+  uSssEnabled: { value: 1.0 },
 };
+
+export function setSSSEnabled(enabled: boolean): void {
+  sssGlobalUniforms.uSssEnabled.value = enabled ? 1.0 : 0.0;
+}
 
 const _sunDirWorld = new THREE.Vector3();
 const _sunDirView = new THREE.Vector3();
@@ -96,6 +102,7 @@ export function applySubsurfaceScattering<
     shader.uniforms.uSssSunDirView = sssGlobalUniforms.uSssSunDirView;
     shader.uniforms.uSssSunColor = sssGlobalUniforms.uSssSunColor;
     shader.uniforms.uSssSunStrength = sssGlobalUniforms.uSssSunStrength;
+    shader.uniforms.uSssEnabled = sssGlobalUniforms.uSssEnabled;
     shader.uniforms.uSssTint = { value: tint };
     shader.uniforms.uSssIntensity = { value: intensity };
     shader.uniforms.uSssDistortion = { value: distortion };
@@ -109,6 +116,7 @@ export function applySubsurfaceScattering<
 uniform vec3 uSssSunDirView;
 uniform vec3 uSssSunColor;
 uniform float uSssSunStrength;
+uniform float uSssEnabled;
 uniform vec3 uSssTint;
 uniform float uSssIntensity;
 uniform float uSssDistortion;
@@ -118,15 +126,14 @@ uniform float uSssAmbient;`
     );
 
     const sssBlock = `
-{
+if ( uSssEnabled > 0.5 ) {
   vec3 sssViewDir = normalize( vViewPosition );
   vec3 sssNormal = normalize( normal );
   vec3 sssLightDir = normalize( uSssSunDirView );
   vec3 sssHalfBack = normalize( sssLightDir + sssNormal * uSssDistortion );
   float sssBack = pow( clamp( dot( sssViewDir, -sssHalfBack ), 0.0, 1.0 ), uSssPower );
   float sssWrapTerm = clamp( ( -dot( sssNormal, sssLightDir ) + uSssWrap ) / ( 1.0 + uSssWrap ), 0.0, 1.0 );
-  float sssFresnel = pow( clamp( 1.0 - abs( dot( sssNormal, sssViewDir ) ), 0.0, 1.0 ), 2.2 );
-  float sssTotal = ( sssBack * 1.15 + sssWrapTerm * 0.28 + sssFresnel * 0.16 + uSssAmbient * 0.24 ) * uSssIntensity * uSssSunStrength;
+  float sssTotal = min( ( sssBack * 0.62 + sssWrapTerm * 0.14 + uSssAmbient * 0.05 ) * uSssIntensity * uSssSunStrength, 0.36 );
   vec3 sssBase = ${useAlbedo ? 'diffuseColor.rgb * uSssTint' : 'uSssTint'};
   outgoingLight += sssBase * uSssSunColor * sssTotal;
 }

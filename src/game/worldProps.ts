@@ -23,6 +23,7 @@ import {
 } from './foliageGeo';
 import type { ProceduralTextureSet } from './textures';
 import { applySubsurfaceScattering } from './sss';
+import { applyFresnelRimLight } from './optics';
 import type { MapId, ObstacleCircle } from './types';
 import {
   VILLAGE_GROUND_Y,
@@ -231,11 +232,11 @@ export function createWorldProps(
         }),
         {
           color: 0xdff59e,
-          intensity: 0.9,
-          distortion: 0.45,
-          power: 2.8,
-          wrap: 0.72,
-          ambient: 0.22,
+          intensity: 0.28,
+          distortion: 0.35,
+          power: 4.2,
+          wrap: 0.28,
+          ambient: 0.0,
           cacheKey: 'pine_leaf',
         }
       )
@@ -301,11 +302,11 @@ export function createWorldProps(
         }),
         {
           color: 0xf4ffb0,
-          intensity: 0.96,
-          distortion: 0.48,
-          power: 2.7,
-          wrap: 0.75,
-          ambient: 0.24,
+          intensity: 0.32,
+          distortion: 0.38,
+          power: 4.0,
+          wrap: 0.3,
+          ambient: 0.0,
           cacheKey: 'broad_leaf',
         }
       )
@@ -405,11 +406,11 @@ export function createWorldProps(
         new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }),
         {
           color: 0xbef264,
-          intensity: 0.46,
-          distortion: 0.42,
-          power: 3.4,
-          wrap: 0.52,
-          ambient: 0.14,
+          intensity: 0.2,
+          distortion: 0.35,
+          power: 4.2,
+          wrap: 0.25,
+          ambient: 0.0,
           cacheKey: 'cactus',
         }
       )
@@ -742,24 +743,28 @@ export function createWorldProps(
     const iceSpireGeo = trackGeo(new THREE.ConeGeometry(2.2, 11.5, 6));
     iceSpireGeo.translate(0, 5.2, 0);
     const iceSpireMat = trackMat(
-      applySubsurfaceScattering(
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          roughness: 0.16,
-          metalness: 0.18,
-          emissive: 0x0ea5e9,
-          emissiveIntensity: 0.08,
-        }),
-        {
-          color: 0x7dd3fc,
-          intensity: 0.86,
-          distortion: 0.5,
-          power: 2.6,
-          wrap: 0.62,
-          ambient: 0.22,
-          useAlbedo: true,
-          cacheKey: 'ice_spire',
-        }
+      applyFresnelRimLight(
+        applySubsurfaceScattering(
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.3,
+            metalness: 0.08,
+            envMapIntensity: 0.42,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 0.08,
+          }),
+          {
+            color: 0x7dd3fc,
+            intensity: 0.36,
+            distortion: 0.42,
+            power: 3.6,
+            wrap: 0.34,
+            ambient: 0.04,
+            useAlbedo: true,
+            cacheKey: 'ice_spire',
+          }
+        ),
+        { color: 0xe0f7ff, intensity: 0.24, power: 3.8, skyMix: 0.65, cacheKey: 'ice_rim' }
       )
     );
     const iceSpires = new THREE.InstancedMesh(iceSpireGeo, iceSpireMat, SPIRE_COUNT);
@@ -804,11 +809,11 @@ export function createWorldProps(
         }),
         {
           color: 0xc2f2ff,
-          intensity: 0.88,
-          distortion: 0.46,
-          power: 2.9,
-          wrap: 0.72,
-          ambient: 0.24,
+          intensity: 0.26,
+          distortion: 0.36,
+          power: 4.2,
+          wrap: 0.28,
+          ambient: 0.0,
           cacheKey: 'frost_leaf',
         }
       )
@@ -1631,11 +1636,11 @@ export function createWorldProps(
         }),
         {
           color: 0xfff5d6,
-          intensity: 0.98,
-          distortion: 0.48,
-          power: 2.7,
-          wrap: 0.76,
-          ambient: 0.25,
+          intensity: 0.32,
+          distortion: 0.38,
+          power: 4.0,
+          wrap: 0.3,
+          ambient: 0.0,
           cacheKey: 'broad_leaf',
         }
       )
@@ -1709,11 +1714,11 @@ export function createWorldProps(
         }),
         {
           color: 0xdff59e,
-          intensity: 0.9,
-          distortion: 0.45,
-          power: 2.8,
-          wrap: 0.72,
-          ambient: 0.22,
+          intensity: 0.28,
+          distortion: 0.35,
+          power: 4.2,
+          wrap: 0.28,
+          ambient: 0.0,
           cacheKey: 'pine_leaf',
         }
       )
@@ -1775,24 +1780,28 @@ export function createWorldProps(
     const iceSpireGeo = trackGeo(new THREE.ConeGeometry(2.2, 12.0, 6));
     iceSpireGeo.translate(0, 5.4, 0);
     const iceSpireMat = trackMat(
-      applySubsurfaceScattering(
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          roughness: 0.14,
-          metalness: 0.2,
-          emissive: 0x0ea5e9,
-          emissiveIntensity: 0.1,
-        }),
-        {
-          color: 0x7dd3fc,
-          intensity: 0.88,
-          distortion: 0.5,
-          power: 2.6,
-          wrap: 0.62,
-          ambient: 0.22,
-          useAlbedo: true,
-          cacheKey: 'ice_spire',
-        }
+      applyFresnelRimLight(
+        applySubsurfaceScattering(
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.28,
+            metalness: 0.08,
+            envMapIntensity: 0.42,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 0.1,
+          }),
+          {
+            color: 0x7dd3fc,
+            intensity: 0.36,
+            distortion: 0.42,
+            power: 3.6,
+            wrap: 0.34,
+            ambient: 0.04,
+            useAlbedo: true,
+            cacheKey: 'ice_spire',
+          }
+        ),
+        { color: 0xe0f7ff, intensity: 0.24, power: 3.8, skyMix: 0.65, cacheKey: 'ice_rim' }
       )
     );
     const iceSpires = new THREE.InstancedMesh(iceSpireGeo, iceSpireMat, SPIRE_COUNT);
@@ -1856,11 +1865,11 @@ export function createWorldProps(
         }),
         {
           color: 0xc2f2ff,
-          intensity: 0.88,
-          distortion: 0.46,
-          power: 2.9,
-          wrap: 0.72,
-          ambient: 0.24,
+          intensity: 0.26,
+          distortion: 0.36,
+          power: 4.2,
+          wrap: 0.28,
+          ambient: 0.0,
           cacheKey: 'frost_leaf',
         }
       )
@@ -2006,17 +2015,20 @@ export function createWorldProps(
     const lodgeGroup = new THREE.Group();
     lodgeGroup.position.set(lodgeX, lodgeY - 0.3, lodgeZ);
     const snowBlockMat = trackMat(
-      applySubsurfaceScattering(
-        new THREE.MeshStandardMaterial({ color: 0xeef6ff, roughness: 0.65 }),
-        {
-          color: 0xbde8ff,
-          intensity: 0.44,
-          distortion: 0.54,
-          power: 3.1,
-          wrap: 0.65,
-          ambient: 0.16,
-          cacheKey: 'snow_block',
-        }
+      applyFresnelRimLight(
+        applySubsurfaceScattering(
+          new THREE.MeshStandardMaterial({ color: 0xeef6ff, roughness: 0.82, envMapIntensity: 0.28 }),
+          {
+            color: 0xbde8ff,
+            intensity: 0.16,
+            distortion: 0.4,
+            power: 4.0,
+            wrap: 0.28,
+            ambient: 0.0,
+            cacheKey: 'snow_block',
+          }
+        ),
+        { color: 0xe0f2fe, intensity: 0.14, power: 4.0, skyMix: 0.6, cacheKey: 'snow_rim' }
       )
     );
     const cabinWoodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.85 }));
@@ -2238,9 +2250,11 @@ export function createWorldProps(
     const glassMat = trackMat(
       new THREE.MeshPhysicalMaterial({
         color: 0x38bdf8,
-        roughness: 0.12,
-        metalness: 0.35,
-        clearcoat: 0.9,
+        roughness: 0.26,
+        metalness: 0.2,
+        clearcoat: 0.32,
+        clearcoatRoughness: 0.28,
+        envMapIntensity: 0.38,
       })
     );
     const beaconRingMat = trackMat(
@@ -2380,11 +2394,11 @@ export function createWorldProps(
         }),
         {
           color: 0xf4ffb0,
-          intensity: 0.96,
-          distortion: 0.48,
-          power: 2.7,
-          wrap: 0.75,
-          ambient: 0.24,
+          intensity: 0.32,
+          distortion: 0.38,
+          power: 4.0,
+          wrap: 0.3,
+          ambient: 0.0,
           cacheKey: 'broad_leaf',
         }
       )
@@ -2481,11 +2495,11 @@ export function createWorldProps(
         }),
         {
           color: 0xbef264,
-          intensity: 0.46,
-          distortion: 0.42,
-          power: 3.4,
-          wrap: 0.52,
-          ambient: 0.14,
+          intensity: 0.2,
+          distortion: 0.35,
+          power: 4.2,
+          wrap: 0.25,
+          ambient: 0.0,
           cacheKey: 'cactus',
         }
       )
@@ -2580,11 +2594,11 @@ export function createWorldProps(
         }),
         {
           color: 0xdff994,
-          intensity: 1.0,
-          distortion: 0.52,
-          power: 2.5,
-          wrap: 0.76,
-          ambient: 0.24,
+          intensity: 0.34,
+          distortion: 0.4,
+          power: 3.8,
+          wrap: 0.32,
+          ambient: 0.0,
           cacheKey: 'palm_frond',
         }
       )
@@ -2869,11 +2883,11 @@ export function createWorldProps(
       }),
       {
         color: 0xdff59e,
-        intensity: 0.9,
-        distortion: 0.45,
-        power: 2.8,
-        wrap: 0.72,
-        ambient: 0.22,
+        intensity: 0.28,
+        distortion: 0.35,
+        power: 4.2,
+        wrap: 0.28,
+        ambient: 0.0,
         cacheKey: 'pine_leaf',
       }
     )
@@ -2968,11 +2982,11 @@ export function createWorldProps(
       }),
       {
         color: 0xf4ffb0,
-        intensity: 0.96,
-        distortion: 0.48,
-        power: 2.7,
-        wrap: 0.75,
-        ambient: 0.24,
+        intensity: 0.32,
+        distortion: 0.38,
+        power: 4.0,
+        wrap: 0.3,
+        ambient: 0.0,
         cacheKey: 'broad_leaf',
       }
     )
@@ -3230,16 +3244,17 @@ export function createWorldProps(
     new THREE.MeshStandardMaterial({
       color: 0xfacc15,
       emissive: 0xf59e0b,
-      emissiveIntensity: 0.78,
+      emissiveIntensity: 2.15,
       roughness: 0.18,
       metalness: 0.85,
     })
   );
   const haloMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
+      color: new THREE.Color().setRGB(1.85, 1.55, 0.58),
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.76,
+      toneMapped: false,
     })
   );
 
@@ -3975,17 +3990,17 @@ export function createWorldProps(
       posAttr.needsUpdate = true;
 
       if (cityBuildingMat) {
-        cityBuildingMat.emissiveIntensity = isStarlight ? 1.05 : 0.14;
+        cityBuildingMat.emissiveIntensity = isStarlight ? 1.55 : 0.14;
       }
       if (villageWindowMat) {
-        villageWindowMat.emissiveIntensity = isStarlight ? 1.35 : 0.2;
+        villageWindowMat.emissiveIntensity = isStarlight ? 1.85 : 0.2;
       }
       if (cityLampHeadMat) {
-        cityLampHeadMat.emissiveIntensity = isStarlight ? 1.85 : 0.45;
+        cityLampHeadMat.emissiveIntensity = isStarlight ? 2.35 : 0.45;
       }
       if (auroraRingMat) {
         auroraRingMat.emissiveIntensity = isStarlight
-          ? 1.9 + Math.sin(elapsed * 2.2) * 0.45
+          ? 2.1 + Math.sin(elapsed * 2.2) * 0.45
           : 0.95 + Math.sin(elapsed * 2.2) * 0.25;
       }
 

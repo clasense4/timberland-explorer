@@ -3,6 +3,11 @@ import type { BoostPadSpec, BridgeSpec, MapId, RampSpec, ZoneLabel } from './typ
 import type { ProceduralTextureSet } from './textures';
 import { applySubsurfaceScattering } from './sss';
 import {
+  applyFresnelRimLight,
+  applyPlanarWaterReflection,
+  applyWaterCaustics,
+} from './optics';
+import {
   VILLAGE_BOOST_PADS,
   VILLAGE_BRIDGES,
   VILLAGE_GROUND_Y,
@@ -1466,15 +1471,21 @@ export function createTerrainAndWater(
   if (!isCity) {
     applySubsurfaceScattering(terrainMat, {
       color: isIce ? 0x9be7ff : isCanyon ? 0xfdba74 : 0xd9f99d,
-      intensity: isIce ? 0.28 : isCanyon ? 0.12 : 0.14,
-      distortion: 0.48,
-      power: 3.4,
-      wrap: 0.52,
-      ambient: isIce ? 0.18 : 0.06,
+      intensity: isIce ? 0.12 : isCanyon ? 0.06 : 0.08,
+      distortion: 0.4,
+      power: 4.0,
+      wrap: 0.3,
+      ambient: 0.0,
       useAlbedo: true,
       cacheKey: `terrain_${isIce ? 'ice' : isCanyon ? 'canyon' : 'grass'}`,
     });
   }
+  applyWaterCaustics(terrainMat, {
+    color: isCanyon ? 0x99f6e4 : isCity ? 0x7dd3fc : 0xa5f3fc,
+    intensity: 0.85,
+    mode: 'bed',
+    cacheKey: 'terrain_bed',
+  });
 
   const terrainMesh = new THREE.Mesh(geo, terrainMat);
   terrainMesh.receiveShadow = true;
@@ -1492,23 +1503,38 @@ export function createTerrainAndWater(
     aoMap: textures.waterAOMap,
     aoMapIntensity: 0.35,
     roughness: 1.0,
-    metalness: 0.06,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.14,
+    metalness: 0.04,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 0.42,
     transparent: true,
     opacity: isCity ? 0.84 : isCanyon ? 0.82 : 0.8,
     side: THREE.DoubleSide,
   });
   applySubsurfaceScattering(waterMat, {
     color: isCanyon ? 0x2dd4bf : isCity ? 0x38bdf8 : 0x38e8f5,
-    intensity: 0.46,
+    intensity: 0.38,
     distortion: 0.45,
     power: 3.8,
-    wrap: 0.36,
-    ambient: 0.1,
+    wrap: 0.34,
+    ambient: 0.06,
     useAlbedo: false,
     cacheKey: 'water',
   });
+  applyWaterCaustics(waterMat, {
+    color: isCanyon ? 0x99f6e4 : 0xbae6fd,
+    intensity: 0.3,
+    mode: 'surface',
+    cacheKey: 'water_surf',
+  });
+  applyFresnelRimLight(waterMat, {
+    color: 0xe0f2fe,
+    intensity: 0.18,
+    power: 4.0,
+    skyMix: 0.55,
+    cacheKey: 'water_rim',
+  });
+  applyPlanarWaterReflection(waterMat, 0.52);
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.position.set(0, WATER_LEVEL, 0);
   waterMesh.receiveShadow = true;
@@ -1712,7 +1738,7 @@ export function createTerrainAndWater(
     polygonOffsetUnits: -2,
   });
   const boostFrameMat = new THREE.MeshBasicMaterial({
-    color: 0x22d3ee,
+    color: new THREE.Color().setRGB(0.28, 1.9, 2.8),
     toneMapped: false,
   });
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ProceduralTextureSet } from './textures';
 import type { MonsterTruckRig } from './truck';
 import { TRUCK_COLORS, type TruckColorId } from './types';
+import { applyFresnelRimLight } from './optics';
 
 /**
  * Builds a composite open-wheel Baja Dune Buggy / Sand Rail matching MonsterTruckRig.
@@ -29,33 +30,41 @@ export function createDuneBuggy(
   const startColor = TRUCK_COLORS.find((c) => c.id === initialColorId) ?? TRUCK_COLORS[0];
 
   const paintMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      color: startColor.hex,
-      map: textures.carPaintNoiseMap,
-      normalMap: textures.carPaintNormalMap,
-      normalScale: new THREE.Vector2(0.15, 0.15),
-      roughnessMap: textures.carPaintRoughnessMap,
-      aoMap: textures.carPaintAOMap,
-      aoMapIntensity: 0.38,
-      roughness: 1.0,
-      metalness: 0.42,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-    })
+    applyFresnelRimLight(
+      new THREE.MeshPhysicalMaterial({
+        color: startColor.hex,
+        map: textures.carPaintNoiseMap,
+        normalMap: textures.carPaintNormalMap,
+        normalScale: new THREE.Vector2(0.15, 0.15),
+        roughnessMap: textures.carPaintRoughnessMap,
+        aoMap: textures.carPaintAOMap,
+        aoMapIntensity: 0.38,
+        roughness: 1.0,
+        metalness: 0.24,
+        clearcoat: 0.34,
+        clearcoatRoughness: 0.32,
+        envMapIntensity: 0.45,
+      }),
+      { color: 0xfff8eb, intensity: 0.2, power: 3.9, skyMix: 0.38, cacheKey: 'veh_paint' }
+    )
   );
 
   const accentMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: startColor.accentHex,
-      map: textures.carPaintNoiseMap,
-      normalMap: textures.chassisNormalMap,
-      normalScale: new THREE.Vector2(0.14, 0.14),
-      roughnessMap: textures.carPaintRoughnessMap,
-      aoMap: textures.carPaintAOMap,
-      aoMapIntensity: 0.38,
-      roughness: 1.0,
-      metalness: 0.55,
-    })
+    applyFresnelRimLight(
+      new THREE.MeshStandardMaterial({
+        color: startColor.accentHex,
+        map: textures.carPaintNoiseMap,
+        normalMap: textures.chassisNormalMap,
+        normalScale: new THREE.Vector2(0.14, 0.14),
+        roughnessMap: textures.carPaintRoughnessMap,
+        aoMap: textures.carPaintAOMap,
+        aoMapIntensity: 0.38,
+        roughness: 1.0,
+        metalness: 0.3,
+        envMapIntensity: 0.45,
+      }),
+      { color: 0xfef3c7, intensity: 0.16, power: 4.0, skyMix: 0.35, cacheKey: 'veh_accent' }
+    )
   );
 
   const cageMat = trackMat(
@@ -68,7 +77,8 @@ export function createDuneBuggy(
       aoMap: textures.chassisAOMap,
       aoMapIntensity: 0.65,
       roughness: 1.0,
-      metalness: 0.65,
+      metalness: 0.48,
+      envMapIntensity: 0.42,
     })
   );
 
@@ -82,30 +92,36 @@ export function createDuneBuggy(
       aoMap: textures.chassisAOMap,
       aoMapIntensity: 0.65,
       roughness: 1.0,
-      metalness: 0.04,
+      metalness: 0.02,
+      envMapIntensity: 0.28,
     })
   );
 
   const chromeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
-      roughness: 0.14,
-      metalness: 0.94,
+      roughness: 0.32,
+      metalness: 0.85,
+      envMapIntensity: 0.5,
     })
   );
 
   const rubberMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x1a1c20,
-      map: textures.tireTreadMap,
-      normalMap: textures.tireTreadNormalMap,
-      normalScale: new THREE.Vector2(0.95, 0.95),
-      roughnessMap: textures.tireTreadRoughnessMap,
-      aoMap: textures.tireTreadAOMap,
-      aoMapIntensity: 0.85,
-      roughness: 1.0,
-      metalness: 0.04,
-    })
+    applyFresnelRimLight(
+      new THREE.MeshStandardMaterial({
+        color: 0x1a1c20,
+        map: textures.tireTreadMap,
+        normalMap: textures.tireTreadNormalMap,
+        normalScale: new THREE.Vector2(0.95, 0.95),
+        roughnessMap: textures.tireTreadRoughnessMap,
+        aoMap: textures.tireTreadAOMap,
+        aoMapIntensity: 0.85,
+        roughness: 1.0,
+        metalness: 0.02,
+        envMapIntensity: 0.3,
+      }),
+      { color: 0xe2e8f0, intensity: 0.08, power: 4.2, skyMix: 0.65, cacheKey: 'veh_tire' }
+    )
   );
 
   const headlightMat = trackMat(

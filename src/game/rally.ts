@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ProceduralTextureSet } from './textures';
 import type { MonsterTruckRig } from './truck';
 import { TRUCK_COLORS, type TruckColorId } from './types';
+import { applyFresnelRimLight } from './optics';
 
 /**
  * Builds a low-slung widebody Rally GT coupe with hood intake scoop, roof vent,
@@ -30,33 +31,41 @@ export function createRallyCar(
   const startColor = TRUCK_COLORS.find((c) => c.id === initialColorId) ?? TRUCK_COLORS[0];
 
   const paintMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      color: startColor.hex,
-      map: textures.carPaintNoiseMap,
-      normalMap: textures.carPaintNormalMap,
-      normalScale: new THREE.Vector2(0.12, 0.12),
-      roughnessMap: textures.carPaintRoughnessMap,
-      aoMap: textures.carPaintAOMap,
-      aoMapIntensity: 0.38,
-      roughness: 1.0,
-      metalness: 0.48,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-    })
+    applyFresnelRimLight(
+      new THREE.MeshPhysicalMaterial({
+        color: startColor.hex,
+        map: textures.carPaintNoiseMap,
+        normalMap: textures.carPaintNormalMap,
+        normalScale: new THREE.Vector2(0.12, 0.12),
+        roughnessMap: textures.carPaintRoughnessMap,
+        aoMap: textures.carPaintAOMap,
+        aoMapIntensity: 0.38,
+        roughness: 1.0,
+        metalness: 0.28,
+        clearcoat: 0.36,
+        clearcoatRoughness: 0.28,
+        envMapIntensity: 0.46,
+      }),
+      { color: 0xfff8eb, intensity: 0.22, power: 3.8, skyMix: 0.36, cacheKey: 'veh_paint' }
+    )
   );
 
   const accentMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: startColor.accentHex,
-      map: textures.carPaintNoiseMap,
-      normalMap: textures.carPaintNormalMap,
-      normalScale: new THREE.Vector2(0.12, 0.12),
-      roughnessMap: textures.carPaintRoughnessMap,
-      aoMap: textures.carPaintAOMap,
-      aoMapIntensity: 0.38,
-      roughness: 1.0,
-      metalness: 0.58,
-    })
+    applyFresnelRimLight(
+      new THREE.MeshStandardMaterial({
+        color: startColor.accentHex,
+        map: textures.carPaintNoiseMap,
+        normalMap: textures.carPaintNormalMap,
+        normalScale: new THREE.Vector2(0.12, 0.12),
+        roughnessMap: textures.carPaintRoughnessMap,
+        aoMap: textures.carPaintAOMap,
+        aoMapIntensity: 0.38,
+        roughness: 1.0,
+        metalness: 0.32,
+        envMapIntensity: 0.45,
+      }),
+      { color: 0xfef3c7, intensity: 0.16, power: 4.0, skyMix: 0.35, cacheKey: 'veh_accent' }
+    )
   );
 
   const carbonMat = trackMat(
@@ -69,42 +78,49 @@ export function createRallyCar(
       aoMap: textures.chassisAOMap,
       aoMapIntensity: 0.65,
       roughness: 1.0,
-      metalness: 0.35,
+      metalness: 0.25,
+      envMapIntensity: 0.38,
     })
   );
 
   const chromeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
-      roughness: 0.14,
-      metalness: 0.94,
+      roughness: 0.3,
+      metalness: 0.85,
+      envMapIntensity: 0.5,
     })
   );
 
   const glassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0x09131c,
-      roughness: 0.08,
-      metalness: 0.22,
-      clearcoat: 1.0,
-      envMapIntensity: 0.8,
+      roughness: 0.22,
+      metalness: 0.12,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.26,
+      envMapIntensity: 0.38,
       opacity: 0.92,
       transparent: true,
     })
   );
 
   const rubberMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x16181c,
-      map: textures.tireTreadMap,
-      normalMap: textures.tireTreadNormalMap,
-      normalScale: new THREE.Vector2(0.95, 0.95),
-      roughnessMap: textures.tireTreadRoughnessMap,
-      aoMap: textures.tireTreadAOMap,
-      aoMapIntensity: 0.85,
-      roughness: 1.0,
-      metalness: 0.05,
-    })
+    applyFresnelRimLight(
+      new THREE.MeshStandardMaterial({
+        color: 0x16181c,
+        map: textures.tireTreadMap,
+        normalMap: textures.tireTreadNormalMap,
+        normalScale: new THREE.Vector2(0.95, 0.95),
+        roughnessMap: textures.tireTreadRoughnessMap,
+        aoMap: textures.tireTreadAOMap,
+        aoMapIntensity: 0.85,
+        roughness: 1.0,
+        metalness: 0.02,
+        envMapIntensity: 0.3,
+      }),
+      { color: 0xe2e8f0, intensity: 0.08, power: 4.2, skyMix: 0.65, cacheKey: 'veh_tire' }
+    )
   );
 
   const goldRimMat = trackMat(

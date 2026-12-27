@@ -8,19 +8,21 @@ import {
   sanitizeRoomCode,
   sanitizeWsUrl,
 } from './game/network';
-import type {
-  CameraMode,
-  EmoteId,
-  HudSnapshot,
-  InputState,
-  MapId,
-  MultiplayerStatus,
-  MusicTrackId,
-  PhotoFilter,
-  RoofTopperId,
-  TimeOfDay,
-  TruckColorId,
-  VehicleType,
+import {
+  DEFAULT_GRAPHICS_SETTINGS,
+  type CameraMode,
+  type EmoteId,
+  type GraphicsSettings,
+  type HudSnapshot,
+  type InputState,
+  type MapId,
+  type MultiplayerStatus,
+  type MusicTrackId,
+  type PhotoFilter,
+  type RoofTopperId,
+  type TimeOfDay,
+  type TruckColorId,
+  type VehicleType,
 } from './game/types';
 
 export default function App() {
@@ -85,6 +87,21 @@ export default function App() {
     return window.localStorage.getItem('timberland:mpName') || 'Explorer';
   });
   const [photoFilter, setPhotoFilter] = useState<PhotoFilter>('none');
+  const [graphicsSettings, setGraphicsSettings] = useState<GraphicsSettings>(() => {
+    if (typeof window === 'undefined') return { ...DEFAULT_GRAPHICS_SETTINGS };
+    try {
+      const raw = window.localStorage.getItem('timberland:graphicsSettings');
+      if (!raw) return { ...DEFAULT_GRAPHICS_SETTINGS };
+      const parsed = JSON.parse(raw) as Partial<GraphicsSettings>;
+      const merged: GraphicsSettings = { ...DEFAULT_GRAPHICS_SETTINGS };
+      (Object.keys(DEFAULT_GRAPHICS_SETTINGS) as (keyof GraphicsSettings)[]).forEach((key) => {
+        if (typeof parsed[key] === 'boolean') merged[key] = parsed[key];
+      });
+      return merged;
+    } catch {
+      return { ...DEFAULT_GRAPHICS_SETTINGS };
+    }
+  });
   const [webglError, setWebglError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [hud, setHud] = useState<HudSnapshot>({
@@ -114,6 +131,7 @@ export default function App() {
       bestJumpDist: 0,
       totalStarsLifetime: 0,
     },
+    fps: 0,
   });
 
   useEffect(() => {
@@ -135,6 +153,7 @@ export default function App() {
     engine.setSfxVolume(sfxVolume);
     engine.setCompanionsEnabled(companionsEnabled);
     engine.setRoofTopper(roofTopper);
+    engine.setGraphicsSettings(graphicsSettings);
     engine.audio.setMusicTrack(musicTrack);
     engine.audio.setMuted(muted);
     engine.setMultiplayerCallback((status, message) => {
@@ -307,6 +326,16 @@ export default function App() {
     });
   }, []);
 
+  const handleChangeGraphicsSettings = useCallback((next: GraphicsSettings) => {
+    setGraphicsSettings(next);
+    engineRef.current?.setGraphicsSettings(next);
+    try {
+      window.localStorage.setItem('timberland:graphicsSettings', JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const handleConnectMp = useCallback((serverUrl: string, room: string, name: string) => {
     const cleanUrl = sanitizeWsUrl(serverUrl);
     if (!cleanUrl) return;
@@ -429,6 +458,7 @@ export default function App() {
         companionsEnabled={companionsEnabled}
         bigMapOpen={bigMapOpen}
         photoFilter={photoFilter}
+        graphicsSettings={graphicsSettings}
         mpOpen={mpOpen}
         mpStatus={mpStatus}
         mpMessage={mpMessage}
@@ -457,6 +487,7 @@ export default function App() {
         onSelectPhotoFilter={handleSelectPhotoFilter}
         onCapturePhoto={handleCapturePhoto}
         onSetBigMapOpen={setBigMapOpen}
+        onChangeGraphicsSettings={handleChangeGraphicsSettings}
         onHonk={handleHonk}
         onJump={handleJump}
         onReset={handleReset}

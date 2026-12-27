@@ -248,7 +248,40 @@ export interface HudSnapshot {
   vehicleType: VehicleType;
   records: PlayerRecords;
   recordToast?: string;
+  fps: number;
 }
+
+export interface GraphicsSettings {
+  proceduralNoise: boolean;
+  normalMapping: boolean;
+  roughnessMap: boolean;
+  ambientOcclusion: boolean;
+  softShadow: boolean;
+  subsurfaceScattering: boolean;
+  planarReflections: boolean;
+  waterCaustics: boolean;
+  fresnelRimLight: boolean;
+  volumetricFog: boolean;
+  emissiveBloom: boolean;
+  filmicToneMapping: boolean;
+  showFps: boolean;
+}
+
+export const DEFAULT_GRAPHICS_SETTINGS: GraphicsSettings = {
+  proceduralNoise: true,
+  normalMapping: true,
+  roughnessMap: true,
+  ambientOcclusion: true,
+  softShadow: true,
+  subsurfaceScattering: true,
+  planarReflections: true,
+  waterCaustics: true,
+  fresnelRimLight: true,
+  volumetricFog: true,
+  emissiveBloom: true,
+  filmicToneMapping: true,
+  showFps: true,
+};
 
 export interface RampSpec {
   x: number;

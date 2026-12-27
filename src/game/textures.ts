@@ -747,8 +747,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       pntData[p + 2] = Math.min(255, av + (flake > 0.86 ? 4 : 0));
       pntData[p + 3] = 255;
 
-      // Subtle glossy paint roughness breakup (0.16..0.34)
-      const rv = Math.round((0.16 + (1 - micro) * 0.18) * 255);
+      // Natural satin automotive paint roughness breakup (0.38..0.56)
+      const rv = Math.round((0.38 + (1 - micro) * 0.18) * 255);
       prData[p] = rv;
       prData[p + 1] = rv;
       prData[p + 2] = rv;
@@ -1158,7 +1158,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   waterRippleMap.colorSpace = THREE.SRGBColorSpace;
   waterRippleMap.anisotropy = maxAnisotropy;
 
-  const waterPBR = buildPBRMapsFromCanvas(waterCanvas, 256, 2.0, 0.08, 0.28, 0.72, 1.0);
+  const waterPBR = buildPBRMapsFromCanvas(waterCanvas, 256, 2.0, 0.18, 0.38, 0.72, 1.0);
   const waterNormalMap = new THREE.CanvasTexture(waterPBR.normalCanvas);
   waterNormalMap.wrapS = THREE.RepeatWrapping;
   waterNormalMap.wrapT = THREE.RepeatWrapping;

@@ -9,6 +9,7 @@ import {
 import type { ProceduralTextureSet } from './textures';
 import type { MapId, ObstacleCircle } from './types';
 import { VILLAGE_LANE_OFFSET, buildVillageRoadLoop } from './villageRoads';
+import { applyFresnelRimLight } from './optics';
 
 export type NpcRole = 'traffic' | 'friend';
 export type NpcStyle = 'sedan' | 'pickup' | 'van' | 'buddyTruck' | 'buddyBuggy';
@@ -650,32 +651,40 @@ export function createNpcTrafficRig(
     root.add(bodyGroup);
 
     const paintMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: colorHex,
-        map: textures.carPaintNoiseMap,
-        normalMap: textures.carPaintNormalMap,
-        normalScale: new THREE.Vector2(0.14, 0.14),
-        roughnessMap: textures.carPaintRoughnessMap,
-        aoMap: textures.carPaintAOMap,
-        aoMapIntensity: 0.38,
-        roughness: 1.0,
-        metalness: 0.25,
-      })
+      applyFresnelRimLight(
+        new THREE.MeshStandardMaterial({
+          color: colorHex,
+          map: textures.carPaintNoiseMap,
+          normalMap: textures.carPaintNormalMap,
+          normalScale: new THREE.Vector2(0.14, 0.14),
+          roughnessMap: textures.carPaintRoughnessMap,
+          aoMap: textures.carPaintAOMap,
+          aoMapIntensity: 0.38,
+          roughness: 1.0,
+          metalness: 0.16,
+          envMapIntensity: 0.42,
+        }),
+        { color: 0xfff8eb, intensity: 0.16, power: 4.0, skyMix: 0.42, cacheKey: 'npc_paint' }
+      )
     );
     const accentMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: accentHex,
-        map: textures.carPaintNoiseMap,
-        normalMap: textures.carPaintNormalMap,
-        normalScale: new THREE.Vector2(0.12, 0.12),
-        roughnessMap: textures.carPaintRoughnessMap,
-        aoMap: textures.carPaintAOMap,
-        aoMapIntensity: 0.38,
-        roughness: 1.0,
-        metalness: 0.3,
-        emissive: isFriend ? accentHex : 0x000000,
-        emissiveIntensity: isFriend ? 0.2 : 0,
-      })
+      applyFresnelRimLight(
+        new THREE.MeshStandardMaterial({
+          color: accentHex,
+          map: textures.carPaintNoiseMap,
+          normalMap: textures.carPaintNormalMap,
+          normalScale: new THREE.Vector2(0.12, 0.12),
+          roughnessMap: textures.carPaintRoughnessMap,
+          aoMap: textures.carPaintAOMap,
+          aoMapIntensity: 0.38,
+          roughness: 1.0,
+          metalness: 0.2,
+          envMapIntensity: 0.42,
+          emissive: isFriend ? accentHex : 0x000000,
+          emissiveIntensity: isFriend ? 0.2 : 0,
+        }),
+        { color: 0xfef3c7, intensity: 0.14, power: 4.0, skyMix: 0.38, cacheKey: 'npc_accent' }
+      )
     );
 
     const wheelMeshes: THREE.Object3D[] = [];

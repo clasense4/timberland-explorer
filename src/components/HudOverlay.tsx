@@ -12,6 +12,7 @@ import {
   Gamepad2,
   Globe2,
   Megaphone,
+  Monitor,
   MoreVertical,
   Music,
   RotateCcw,
@@ -34,6 +35,7 @@ import {
   VEHICLE_OPTIONS,
   type CameraMode,
   type EmoteId,
+  type GraphicsSettings,
   type HudSnapshot,
   type InputState,
   type MapId,
@@ -50,7 +52,7 @@ import { MiniMapRadar } from './MiniMapRadar';
 import { MultiplayerModal } from './MultiplayerModal';
 import { PWAInstallButton } from './PWAInstallButton';
 
-type DockTab = 'drive' | 'garage' | 'world' | 'camera';
+type DockTab = 'drive' | 'garage' | 'world' | 'camera' | 'graphics';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
@@ -67,6 +69,7 @@ interface HudOverlayProps {
   companionsEnabled: boolean;
   bigMapOpen: boolean;
   photoFilter: PhotoFilter;
+  graphicsSettings: GraphicsSettings;
   mpOpen: boolean;
   mpStatus: MultiplayerStatus;
   mpMessage?: string;
@@ -95,6 +98,7 @@ interface HudOverlayProps {
   onSelectPhotoFilter: (filter: PhotoFilter) => void;
   onCapturePhoto: () => void;
   onSetBigMapOpen: (open: boolean) => void;
+  onChangeGraphicsSettings: (next: GraphicsSettings) => void;
   onHonk: () => void;
   onJump: () => void;
   onReset: () => void;
@@ -287,6 +291,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   companionsEnabled,
   bigMapOpen,
   photoFilter,
+  graphicsSettings,
   mpOpen,
   mpStatus,
   mpMessage,
@@ -315,6 +320,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onSelectPhotoFilter,
   onCapturePhoto,
   onSetBigMapOpen,
+  onChangeGraphicsSettings,
   onHonk,
   onJump,
   onReset,
@@ -397,7 +403,41 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
     { id: 'garage', label: 'Garage', icon: <Car className="h-3.5 w-3.5 shrink-0" /> },
     { id: 'world', label: 'World', icon: <Globe2 className="h-3.5 w-3.5 shrink-0" /> },
     { id: 'camera', label: 'Camera', icon: <Camera className="h-3.5 w-3.5 shrink-0" /> },
+    { id: 'graphics', label: 'Graphics', icon: <Monitor className="h-3.5 w-3.5 shrink-0" /> },
   ];
+
+  const graphicsToggles: { key: keyof GraphicsSettings; label: string }[] = [
+    { key: 'proceduralNoise', label: 'Procedural Noise' },
+    { key: 'normalMapping', label: 'Normal Mapping' },
+    { key: 'roughnessMap', label: 'Roughness Map' },
+    { key: 'ambientOcclusion', label: 'Ambient Occlusion' },
+    { key: 'softShadow', label: 'Soft Shadow' },
+    { key: 'subsurfaceScattering', label: 'Subsurface Scattering' },
+    { key: 'planarReflections', label: 'Planar Reflections' },
+    { key: 'waterCaustics', label: 'Water Caustics' },
+    { key: 'fresnelRimLight', label: 'Fresnel Rim Light' },
+    { key: 'volumetricFog', label: 'Volumetric Fog' },
+    { key: 'emissiveBloom', label: 'Emissive Bloom' },
+    { key: 'filmicToneMapping', label: 'Filmic Tone Mapping' },
+  ];
+
+  const setAllEffects = (enabled: boolean) => {
+    onChangeGraphicsSettings({
+      proceduralNoise: enabled,
+      normalMapping: enabled,
+      roughnessMap: enabled,
+      ambientOcclusion: enabled,
+      softShadow: enabled,
+      subsurfaceScattering: enabled,
+      planarReflections: enabled,
+      waterCaustics: enabled,
+      fresnelRimLight: enabled,
+      volumetricFog: enabled,
+      emissiveBloom: enabled,
+      filmicToneMapping: enabled,
+      showFps: graphicsSettings.showFps,
+    });
+  };
 
   const syncForwardAndBoost = () => {
     onVirtualInput('forward', pedalHeldRef.current || turboHeldRef.current);
@@ -558,8 +598,30 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <TachometerGauge rpm={hud.rpm} speedKmh={hud.speedKmh} gear={hud.gear} />
           </div>
 
-          {(hud.inWater || hud.airborne || hud.boostPadActive || hud.recordToast) && (
+          {(graphicsSettings.showFps || hud.inWater || hud.airborne || hud.boostPadActive || hud.recordToast) && (
             <div className="flex flex-wrap items-center gap-1.5">
+              {graphicsSettings.showFps && (
+                <div
+                  className="flex items-center gap-1 rounded-lg border border-white/15 px-2 py-0.5 text-[11px] font-bold shadow-md"
+                  style={{ backgroundColor: HUD_SURFACE }}
+                  aria-label={`${hud.fps} frames per second`}
+                >
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
+                    FPS
+                  </span>
+                  <span
+                    className={`font-mono-tabular ${
+                      hud.fps >= 50
+                        ? 'text-emerald-300'
+                        : hud.fps >= 30
+                          ? 'text-amber-300'
+                          : 'text-rose-300'
+                    }`}
+                  >
+                    {hud.fps > 0 ? hud.fps : '--'}
+                  </span>
+                </div>
+              )}
               {hud.boostPadActive && (
                 <div
                   className="flex items-center gap-1 rounded-lg border border-cyan-300/60 px-2.5 py-1 text-[11px] font-bold text-cyan-100 shadow-md"
@@ -1475,6 +1537,86 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                           <Aperture className="h-3.5 w-3.5 shrink-0" />
                           <span>Photo Mode (P)</span>
                         </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {activeTab === 'graphics' && (
+                    <div className="flex w-full flex-col gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-stone-300">
+                          <Monitor className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                          <span>Graphics Settings</span>
+                          <span className="font-mono-tabular text-[11px] text-emerald-300">
+                            {hud.fps > 0 ? `${hud.fps} FPS` : '-- FPS'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onChangeGraphicsSettings({
+                                ...graphicsSettings,
+                                showFps: !graphicsSettings.showFps,
+                              })
+                            }
+                            aria-pressed={graphicsSettings.showFps}
+                            className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                              graphicsSettings.showFps
+                                ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                                : 'border-white/15 bg-white/8 text-stone-300 hover:bg-white/15'
+                            }`}
+                          >
+                            FPS Counter: {graphicsSettings.showFps ? 'On' : 'Off'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAllEffects(true)}
+                            className="rounded-md border border-amber-300/40 bg-amber-400/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition-colors hover:bg-amber-400/25 whitespace-nowrap"
+                          >
+                            All On
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAllEffects(false)}
+                            className="rounded-md border border-white/15 bg-white/8 px-2.5 py-1 text-[11px] font-semibold text-stone-300 transition-colors hover:bg-white/15 whitespace-nowrap"
+                          >
+                            All Off
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
+                        {graphicsToggles.map((item) => {
+                          const enabled = graphicsSettings[item.key];
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              aria-pressed={enabled}
+                              onClick={() =>
+                                onChangeGraphicsSettings({
+                                  ...graphicsSettings,
+                                  [item.key]: !enabled,
+                                })
+                              }
+                              className={`flex min-h-[32px] items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                                enabled
+                                  ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-100 hover:bg-emerald-500/22'
+                                  : 'border-white/12 bg-white/5 text-stone-400 hover:bg-white/10 hover:text-stone-200'
+                              }`}
+                            >
+                              <span className="truncate text-left">{item.label}</span>
+                              <span
+                                className={`shrink-0 text-[10px] font-bold uppercase ${
+                                  enabled ? 'text-emerald-300' : 'text-stone-500'
+                                }`}
+                              >
+                                {enabled ? 'On' : 'Off'}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
