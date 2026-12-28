@@ -60,17 +60,17 @@ import { createNpcTrafficRig } from './npcVehicles';
 import { createWorldProps } from './worldProps';
 
 const TOPPER_ANCHORS: Record<VehicleType, { y: number; z: number; scale: number }> = {
-  truck: { y: 3.24, z: 0.25, scale: 1.0 },
-  buggy: { y: 2.33, z: 0.36, scale: 0.85 },
-  crawler: { y: 3.44, z: 0.65, scale: 1.0 },
-  rally: { y: 2.02, z: 0.50, scale: 0.78 },
+  truck: { y: 4.02, z: -0.35, scale: 1.0 },
+  buggy: { y: 2.42, z: 0.35, scale: 0.85 },
+  crawler: { y: 2.98, z: 0.35, scale: 1.0 },
+  rally: { y: 2.62, z: 0.35, scale: 0.78 },
 };
 
 const EXHAUST_ANCHORS: Record<VehicleType, { x: number; y: number; z: number }> = {
-  truck: { x: 0.66, y: 1.54, z: 2.38 },
-  buggy: { x: 0.42, y: 1.48, z: 2.12 },
-  crawler: { x: 0.58, y: 1.42, z: 2.48 },
-  rally: { x: 0.56, y: 0.84, z: 2.40 },
+  truck: { x: 0.95, y: 3.55, z: 1.15 },
+  buggy: { x: 0.42, y: 1.05, z: 2.62 },
+  crawler: { x: 0.58, y: 1.05, z: 2.68 },
+  rally: { x: 0.5, y: 0.72, z: 2.8 },
 };
 
 interface ActiveEmote {

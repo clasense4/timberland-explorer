@@ -9,15 +9,7 @@ import {
 import type { ProceduralTextureSet } from './textures';
 import type { MapId, ObstacleCircle } from './types';
 import { VILLAGE_LANE_OFFSET, buildVillageRoadLoop } from './villageRoads';
-import { applyFresnelRimLight } from './optics';
-import {
-  addDoorHandles,
-  addSideMirrors,
-  createGrilleMeshTexture,
-  createTireProfileGeo,
-  createWheelArchGeo,
-  populateAlloyRim,
-} from './carParts';
+import { loadModel, makeVehicleMaterials, remapModelMaterials } from './modelVehicle';
 
 export type NpcRole = 'traffic' | 'friend';
 export type NpcStyle = 'sedan' | 'pickup' | 'van' | 'buddyTruck' | 'buddyBuggy';
@@ -548,69 +540,7 @@ export function createNpcTrafficRig(
     return m;
   };
 
-  const localTextures: THREE.Texture[] = [];
-  const trackTex = <T extends THREE.Texture>(t: T): T => {
-    localTextures.push(t);
-    return t;
-  };
-
-  // Shared materials for zero bloat (balanced reflection intensities)
-  const chassisMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x202733,
-      map: textures.chassisNoiseMap,
-      normalMap: textures.chassisNormalMap,
-      normalScale: new THREE.Vector2(0.28, 0.28),
-      roughnessMap: textures.chassisRoughnessMap,
-      aoMap: textures.chassisAOMap,
-      aoMapIntensity: 0.65,
-      roughness: 1.0,
-      metalness: 0.26,
-      envMapIntensity: 0.32,
-    })
-  );
-  const trimMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x181c23,
-      roughness: 0.72,
-      metalness: 0.08,
-      envMapIntensity: 0.24,
-    })
-  );
-  const chromeMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xd8e0ea,
-      roughness: 0.28,
-      metalness: 0.72,
-      envMapIntensity: 0.44,
-    })
-  );
-  const glassMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x101c2b,
-      roughness: 0.14,
-      metalness: 0.28,
-      envMapIntensity: 0.46,
-    })
-  );
-  const mirrorGlassMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x9cb3c9,
-      roughness: 0.12,
-      metalness: 0.8,
-      envMapIntensity: 0.46,
-    })
-  );
-  const grilleTex = trackTex(createGrilleMeshTexture());
-  grilleTex.repeat.set(2.2, 1.1);
-  const grilleMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: grilleTex,
-      roughness: 0.62,
-      metalness: 0.35,
-      envMapIntensity: 0.28,
-    })
-  );
+  // Shared materials for zero bloat
   const rubberMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x1c1e22,
@@ -622,56 +552,10 @@ export function createNpcTrafficRig(
       aoMapIntensity: 0.85,
       roughness: 1.0,
       metalness: 0.04,
-      envMapIntensity: 0.22,
-    })
-  );
-  const rimBarrelMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x1d232b,
-      roughness: 0.48,
-      metalness: 0.62,
-      envMapIntensity: 0.34,
     })
   );
   const rimMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xd8e0ea,
-      roughness: 0.26,
-      metalness: 0.72,
-      envMapIntensity: 0.44,
-    })
-  );
-  const lugMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x94a3b8,
-      roughness: 0.35,
-      metalness: 0.75,
-      envMapIntensity: 0.4,
-    })
-  );
-  const headlightMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xfff8dc,
-      emissive: 0xffe49e,
-      emissiveIntensity: 0.65,
-      roughness: 0.18,
-    })
-  );
-  const amberMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.5,
-      roughness: 0.22,
-    })
-  );
-  const taillightMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xdc2626,
-      emissive: 0xef4444,
-      emissiveIntensity: 0.48,
-      roughness: 0.24,
-    })
+    new THREE.MeshStandardMaterial({ color: 0xdbe3ea, roughness: 0.22, metalness: 0.82 })
   );
   const shadowMat = trackMat(
     new THREE.MeshBasicMaterial({
@@ -682,145 +566,20 @@ export function createNpcTrafficRig(
     })
   );
   const flagPoleMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.74, envMapIntensity: 0.4 })
-  );
-  const seatMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.85, metalness: 0.05 })
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.8 })
   );
 
-  // Shared helper to extrude a vehicle side silhouette (-x front, +x rear -> -Z front, +Z rear)
-  const makeSideProfileGeo = (
-    pts: [number, number][],
-    width: number,
-    bevel = 0.09,
-    bevelSegs = 2
-  ): THREE.ExtrudeGeometry => {
-    const s = new THREE.Shape();
-    pts.forEach(([x, y], i) => {
-      if (i === 0) s.moveTo(x, y);
-      else s.lineTo(x, y);
-    });
-    s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, {
-      depth: width,
-      bevelEnabled: true,
-      bevelThickness: bevel,
-      bevelSize: bevel * 0.75,
-      bevelSegments: bevelSegs,
-    });
-    g.translate(0, 0, -width * 0.5);
-    g.rotateY(-Math.PI / 2);
-    return trackGeo(g);
-  };
-
-  // Shared tire, fender arch & alloy rim templates (created once, cloned per wheel)
-  const wheelGeoSmall = trackGeo(createTireProfileGeo(0.52, 0.3, 0.4, 20));
-  const wheelGeoBig = trackGeo(createTireProfileGeo(0.92, 0.48, 0.68, 22));
-  const archGeoSmall = trackGeo(createWheelArchGeo(0.58, 0.68, 0.24, Math.PI * 0.92, 12));
-  const archGeoBig = trackGeo(createWheelArchGeo(0.99, 1.12, 0.34, Math.PI * 0.94, 14));
-
-  const makeRimTemplate = (sideSign: 1 | -1, isBig: boolean): THREE.Group => {
-    const g = new THREE.Group();
-    populateAlloyRim(g, trackGeo, {
-      sideSign,
-      rimR: isBig ? 0.48 : 0.3,
-      tireWidth: isBig ? 0.68 : 0.4,
-      spokeCount: isBig ? 6 : 5,
-      barrelMat: rimBarrelMat,
-      spokeMat: rimMat,
-      lipMat: chromeMat,
-      hubMat: chassisMat,
-      lugMat,
-      beadlockRing: isBig,
-    });
-    return g;
-  };
-  const rimSmallL = makeRimTemplate(-1, false);
-  const rimSmallR = makeRimTemplate(1, false);
-  const rimBigL = makeRimTemplate(-1, true);
-  const rimBigR = makeRimTemplate(1, true);
-
-  // Shared sculpted body profiles per style
-  const buddyTruckBodyGeo = makeSideProfileGeo(
-    [
-      [-2.16, 1.38],
-      [-2.14, 1.98],
-      [-1.96, 2.1],
-      [-1.08, 2.14],
-      [-0.74, 2.94],
-      [0.44, 2.98],
-      [0.54, 2.16],
-      [2.12, 2.12],
-      [2.18, 1.44],
-    ],
-    1.94,
-    0.1
-  );
-  const buddyBuggyTubGeo = makeSideProfileGeo(
-    [
-      [-1.82, 0.62],
-      [-1.78, 0.94],
-      [-1.25, 1.16],
-      [-0.58, 1.16],
-      [-0.45, 0.96],
-      [0.58, 0.96],
-      [0.74, 1.24],
-      [1.72, 1.16],
-      [1.82, 0.68],
-    ],
-    1.58,
-    0.09
-  );
-  const vanBodyGeo = makeSideProfileGeo(
-    [
-      [-2.14, 0.56],
-      [-2.14, 1.16],
-      [-1.94, 1.48],
-      [-1.34, 2.2],
-      [1.92, 2.22],
-      [2.14, 1.98],
-      [2.14, 0.58],
-    ],
-    1.86,
-    0.11
-  );
-  const pickupBodyGeo = makeSideProfileGeo(
-    [
-      [-2.18, 0.56],
-      [-2.18, 1.08],
-      [-2.02, 1.18],
-      [-1.06, 1.22],
-      [-0.68, 1.88],
-      [0.34, 1.9],
-      [0.42, 1.22],
-      [2.1, 1.2],
-      [2.18, 0.6],
-    ],
-    1.84,
-    0.1
-  );
-  const sedanBodyGeo = makeSideProfileGeo(
-    [
-      [-2.02, 0.5],
-      [-2.02, 0.92],
-      [-1.84, 1.02],
-      [-0.96, 1.06],
-      [-0.46, 1.62],
-      [0.64, 1.62],
-      [1.26, 1.12],
-      [1.9, 1.08],
-      [2.04, 0.56],
-    ],
-    1.76,
-    0.1
-  );
-
-  // Shared detail geometries
-  const lampBezelGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.24, 0.08));
-  const lampLensGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.16, 0.09));
-  const lampAmberGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.16, 0.09));
-  const tailLensGeo = trackGeo(new THREE.BoxGeometry(0.4, 0.18, 0.09));
-  const shadowGeo = trackGeo(new THREE.CircleGeometry(2.4, 16));
+  // Shared primitive geometries
+  const wheelGeoSmall = trackGeo(new THREE.CylinderGeometry(0.52, 0.52, 0.38, 12));
+  wheelGeoSmall.rotateZ(Math.PI / 2);
+  const wheelGeoBig = trackGeo(new THREE.CylinderGeometry(0.92, 0.92, 0.64, 14));
+  wheelGeoBig.rotateZ(Math.PI / 2);
+  const rimGeoSmall = trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.4, 8));
+  rimGeoSmall.rotateZ(Math.PI / 2);
+  const rimGeoBig = trackGeo(new THREE.CylinderGeometry(0.46, 0.46, 0.66, 8));
+  rimGeoBig.rotateZ(Math.PI / 2);
+  const lampGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.24, 0.14));
+  const shadowGeo = trackGeo(new THREE.CircleGeometry(2.4, 14));
   shadowGeo.rotateX(-Math.PI / 2);
   const beaconGeo = trackGeo(new THREE.TorusGeometry(2.75, 0.14, 8, 22));
   beaconGeo.rotateX(Math.PI / 2);
@@ -828,96 +587,59 @@ export function createNpcTrafficRig(
   flagPoleGeo.translate(0, 1.25, 0);
   const flagClothGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.62, 1.05));
   flagClothGeo.translate(0, 2.2, 0.5);
-  const axleGeoBig = trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 2.7, 8));
-  axleGeoBig.rotateZ(Math.PI / 2);
-  const diffGeo = trackGeo(new THREE.SphereGeometry(0.24, 10, 8));
-  const exhaustGeo = trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.34, 8));
-  exhaustGeo.rotateX(Math.PI / 2);
-  const cageTubeGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.055, 1.0, 7));
 
-  const addLampPair = (
-    parent: THREE.Group,
-    xSpan: number,
-    y: number,
-    frontZ: number,
-    rearZ: number,
-    scaleY = 1
-  ) => {
-    [-xSpan, xSpan].forEach((lx) => {
-      const side = lx < 0 ? -1 : 1;
-      const hb = new THREE.Mesh(lampBezelGeo, trimMat);
-      hb.position.set(lx, y, frontZ);
-      hb.scale.set(1, scaleY, 1);
-      parent.add(hb);
-      const hl = new THREE.Mesh(lampLensGeo, headlightMat);
-      hl.position.set(lx - side * 0.03, y, frontZ - 0.015);
-      hl.scale.set(1, scaleY, 1);
-      parent.add(hl);
-      const amb = new THREE.Mesh(lampAmberGeo, amberMat);
-      amb.position.set(lx + side * 0.18, y, frontZ - 0.012);
-      amb.scale.set(1, scaleY, 1);
-      parent.add(amb);
-
-      const tb = new THREE.Mesh(lampBezelGeo, trimMat);
-      tb.position.set(lx, y + 0.02, rearZ);
-      tb.scale.set(1, scaleY, 1);
-      parent.add(tb);
-      const tl = new THREE.Mesh(tailLensGeo, taillightMat);
-      tl.position.set(lx, y + 0.02, rearZ + 0.015);
-      tl.scale.set(1, scaleY, 1);
-      parent.add(tl);
-    });
+  // NPC models: RGS_Dev CC0 pack (traffic) + the player truck/buggy GLBs
+  // for roaming friends. See public/models/LICENSES.md.
+  interface NpcModelSpec {
+    url: string;
+    scale: number;
+    wheelRadius: number;
+    radius: number;
+    topY: number;
+    length: number;
+  }
+  const MODEL_SPECS: Record<string, NpcModelSpec> = {
+    sedan: { url: '/models/npc-sedan.gltf', scale: 1, wheelRadius: 0.34, radius: 2.1, topY: 1.65, length: 4.3 },
+    taxi: { url: '/models/npc-taxi.gltf', scale: 1, wheelRadius: 0.34, radius: 2.1, topY: 1.91, length: 4.3 },
+    pickup: { url: '/models/npc-pickup.gltf', scale: 1, wheelRadius: 0.35, radius: 2.15, topY: 1.91, length: 4.35 },
+    van: { url: '/models/npc-van.gltf', scale: 1, wheelRadius: 0.33, radius: 2.3, topY: 2.16, length: 4.7 },
+    ambulance: { url: '/models/npc-ambulance.gltf', scale: 1, wheelRadius: 0.33, radius: 2.3, topY: 2.27, length: 4.7 },
+    hatchback: { url: '/models/npc-hatchback.gltf', scale: 1, wheelRadius: 0.34, radius: 2.05, topY: 1.67, length: 4.25 },
+    muscle: { url: '/models/npc-muscle.gltf', scale: 1, wheelRadius: 0.31, radius: 2.2, topY: 1.44, length: 4.55 },
+    sports: { url: '/models/npc-sports.gltf', scale: 1, wheelRadius: 0.34, radius: 2.15, topY: 1.42, length: 4.4 },
+    suv: { url: '/models/npc-suv.gltf', scale: 1, wheelRadius: 0.35, radius: 2.15, topY: 1.98, length: 4.35 },
+    police: { url: '/models/npc-police.gltf', scale: 1, wheelRadius: 0.34, radius: 2.1, topY: 1.8, length: 4.3 },
+    bus: { url: '/models/npc-bus.gltf', scale: 1, wheelRadius: 0.37, radius: 3.4, topY: 2.37, length: 7.6 },
+    firetruck: { url: '/models/npc-firetruck.gltf', scale: 1, wheelRadius: 0.27, radius: 3.0, topY: 2.62, length: 6.4 },
+    buddyTruck: { url: '/models/truck.gltf', scale: 0.72, wheelRadius: 0.73, radius: 2.3, topY: 2.94, length: 4.4 },
+    buddyBuggy: { url: '/models/buggy.gltf', scale: 0.78, wheelRadius: 0.61, radius: 2.1, topY: 1.89, length: 4.2 },
   };
 
-  const addFrontGrille = (parent: THREE.Group, w: number, h: number, y: number, z: number) => {
-    const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.1, h + 0.08, 0.07)), trimMat);
-    frame.position.set(0, y, z);
-    parent.add(frame);
-    const mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), grilleMat);
-    mesh.position.set(0, y, z - 0.04);
-    mesh.rotation.y = Math.PI;
-    parent.add(mesh);
-    const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w - 0.06, 0.045, 0.035)), chromeMat);
-    bar.position.set(0, y + h * 0.08, z - 0.045);
-    parent.add(bar);
-  };
-
-  // Helper to place a tube segment between two points
-  const addTube = (
-    parent: THREE.Group,
-    a: [number, number, number],
-    b: [number, number, number],
-    mat: THREE.Material,
-    radiusScale = 1
-  ) => {
-    const va = new THREE.Vector3(...a);
-    const vb = new THREE.Vector3(...b);
-    const dir = vb.clone().sub(va);
-    const len = dir.length();
-    const m = new THREE.Mesh(cageTubeGeo, mat);
-    m.position.copy(va).add(vb).multiplyScalar(0.5);
-    m.scale.set(radiusScale, len, radiusScale);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-    m.castShadow = true;
-    parent.add(m);
-  };
-
-  // Traffic palette (pleasant realistic street colors)
-  const trafficPalette: { style: NpcStyle; color: number }[] = [
-    { style: 'sedan', color: 0xfacc15 }, // taxi yellow
-    { style: 'pickup', color: 0x3b82f6 }, // sky blue
-    { style: 'van', color: 0xf8fafc }, // white camper van
-    { style: 'sedan', color: 0xef4444 }, // cherry red
-    { style: 'pickup', color: 0x10b981 }, // mint pickup
-    { style: 'van', color: 0xf59e0b }, // amber van
-    { style: 'sedan', color: 0x64748b }, // slate sedan
+  // Traffic palette (pleasant toy-scale cars)
+  const trafficPalette: { style: NpcStyle; model: string; color: number; accent: number }[] = [
+    { style: 'sedan', model: 'taxi', color: 0xfacc15, accent: 0xf8fafc },
+    { style: 'pickup', model: 'pickup', color: 0x3b82f6, accent: 0xf8fafc },
+    { style: 'van', model: 'ambulance', color: 0xf8fafc, accent: 0xdc2626 },
+    { style: 'sedan', model: 'sedan', color: 0xef4444, accent: 0xf8fafc },
+    { style: 'sedan', model: 'hatchback', color: 0x10b981, accent: 0xf8fafc },
+    { style: 'van', model: 'van', color: 0xf59e0b, accent: 0xf8fafc },
+    { style: 'sedan', model: 'suv', color: 0x64748b, accent: 0xe2e8f0 },
+    { style: 'sedan', model: 'muscle', color: 0xa855f7, accent: 0xf8fafc },
+    { style: 'sedan', model: 'sports', color: 0xf97316, accent: 0xf8fafc },
+    { style: 'sedan', model: 'police', color: 0xf8fafc, accent: 0x2563eb },
+    { style: 'van', model: 'bus', color: 0x38bdf8, accent: 0xf8fafc },
+    { style: 'van', model: 'firetruck', color: 0xdc2626, accent: 0xf8fafc },
   ];
+
+  const npcHeadlightMats: THREE.MeshStandardMaterial[] = [];
+  const npcTaillightMats: THREE.MeshStandardMaterial[] = [];
 
   const buildMesh = (
     style: NpcStyle,
     colorHex: number,
     accentHex: number,
-    isFriend: boolean
+    isFriend: boolean,
+    modelKey?: string
   ): {
     root: THREE.Group;
     bodyGroup: THREE.Group;
@@ -931,456 +653,71 @@ export function createNpcTrafficRig(
     const root = new THREE.Group();
     const bodyGroup = new THREE.Group();
     root.add(bodyGroup);
-
-    const paintMat = trackMat(
-      applyFresnelRimLight(
-        new THREE.MeshStandardMaterial({
-          color: colorHex,
-          map: textures.carPaintNoiseMap,
-          normalMap: textures.carPaintNormalMap,
-          normalScale: new THREE.Vector2(0.14, 0.14),
-          roughnessMap: textures.carPaintRoughnessMap,
-          aoMap: textures.carPaintAOMap,
-          aoMapIntensity: 0.4,
-          roughness: 1.0,
-          metalness: 0.18,
-          envMapIntensity: 0.38,
-        }),
-        { color: 0xfff8eb, intensity: 0.13, power: 4.2, skyMix: 0.4, cacheKey: 'npc_paint' }
-      )
-    );
-    const accentMat = trackMat(
-      applyFresnelRimLight(
-        new THREE.MeshStandardMaterial({
-          color: accentHex,
-          map: textures.carPaintNoiseMap,
-          normalMap: textures.carPaintNormalMap,
-          normalScale: new THREE.Vector2(0.12, 0.12),
-          roughnessMap: textures.carPaintRoughnessMap,
-          aoMap: textures.carPaintAOMap,
-          aoMapIntensity: 0.38,
-          roughness: 1.0,
-          metalness: 0.22,
-          envMapIntensity: 0.38,
-          emissive: isFriend ? accentHex : 0x000000,
-          emissiveIntensity: isFriend ? 0.18 : 0,
-        }),
-        { color: 0xfef3c7, intensity: 0.11, power: 4.2, skyMix: 0.36, cacheKey: 'npc_accent' }
-      )
-    );
+    const spec = MODEL_SPECS[modelKey ?? style] ?? MODEL_SPECS.sedan;
+    const materials = makeVehicleMaterials(colorHex, accentHex, isFriend);
+    Object.values(materials).forEach((m) => trackMat(m));
+    npcHeadlightMats.push(materials.headlight);
+    npcTaillightMats.push(materials.taillight);
 
     const wheelMeshes: THREE.Object3D[] = [];
     const isBig = style === 'buddyTruck';
-    const wheelR = isBig ? 0.92 : 0.52;
+
+    // Placeholder body/wheels until the GLB arrives (also offline fallback).
+    const placeholder = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.9, spec.topY * 0.72, spec.length * 0.92)),
+      materials.paint
+    );
+    placeholder.position.y = spec.topY * 0.52;
+    placeholder.castShadow = true;
+    bodyGroup.add(placeholder);
+    const placeholderWheels: THREE.Object3D[] = [];
     const wGeo = isBig ? wheelGeoBig : wheelGeoSmall;
-
-    const addWheel = (wx: number, wy: number, wz: number) => {
-      const wg = new THREE.Group();
-      wg.position.set(wx, wy, wz);
-      const tire = new THREE.Mesh(wGeo, rubberMat);
-      tire.castShadow = true;
-      wg.add(tire);
-      const rimTpl = isBig ? (wx < 0 ? rimBigL : rimBigR) : wx < 0 ? rimSmallL : rimSmallR;
-      wg.add(rimTpl.clone());
-      root.add(wg);
-      wheelMeshes.push(wg);
-    };
-
-    const addArches = (xOff: number, yOff: number, zFront: number, zRear: number, big: boolean) => {
-      const ag = big ? archGeoBig : archGeoSmall;
-      [-1, 1].forEach((side) => {
-        [zFront, zRear].forEach((az) => {
-          const arch = new THREE.Mesh(ag, trimMat);
-          arch.position.set(side * xOff, yOff, az);
-          bodyGroup.add(arch);
-        });
+    const rGeo = isBig ? rimGeoBig : rimGeoSmall;
+    const wheelScale = spec.wheelRadius / (isBig ? 0.92 : 0.52);
+    [-1, 1].forEach((sx) => {
+      [-1, 1].forEach((sz) => {
+        const wg = new THREE.Group();
+        wg.position.set(sx * 0.95, spec.wheelRadius, sz * spec.length * 0.32);
+        wg.scale.setScalar(wheelScale);
+        const tire = new THREE.Mesh(wGeo, rubberMat);
+        tire.castShadow = true;
+        wg.add(tire);
+        wg.add(new THREE.Mesh(rGeo, rimMat));
+        root.add(wg);
+        wheelMeshes.push(wg);
+        placeholderWheels.push(wg);
       });
-    };
+    });
 
     const contact = new THREE.Mesh(shadowGeo, shadowMat);
     contact.position.y = 0.08;
-    contact.scale.set(isBig ? 1.12 : 0.94, 1, isBig ? 1.22 : 1.12);
+    contact.scale.set(spec.length / 4.4, 1, spec.length / 4.4);
     root.add(contact);
 
-    let radius = 2.05;
-    let topY = 2.4;
-
-    if (style === 'buddyTruck') {
-      addWheel(-1.42, wheelR, -1.48);
-      addWheel(1.42, wheelR, -1.48);
-      addWheel(-1.42, wheelR, 1.48);
-      addWheel(1.42, wheelR, 1.48);
-
-      // Axles & differential pumpkins
-      [-1.48, 1.48].forEach((az) => {
-        const axle = new THREE.Mesh(axleGeoBig, chassisMat);
-        axle.position.set(0, wheelR, az);
-        root.add(axle);
-        const diff = new THREE.Mesh(diffGeo, chassisMat);
-        diff.position.set(0, wheelR, az);
-        root.add(diff);
-      });
-
-      // Ladder frame rails
-      [-0.58, 0.58].forEach((fx) => {
-        const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.28, 4.15)), chassisMat);
-        rail.position.set(fx, 1.28, 0);
-        bodyGroup.add(rail);
-      });
-
-      const body = new THREE.Mesh(buddyTruckBodyGeo, paintMat);
-      body.castShadow = true;
-      body.receiveShadow = true;
-      bodyGroup.add(body);
-
-      addArches(1.06, 1.18, -1.48, 1.48, true);
-
-      // Bed liner recess
-      const bedLiner = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.74, 0.08, 1.52)), trimMat);
-      bedLiner.position.set(0, 2.2, 1.32);
-      bodyGroup.add(bedLiner);
-
-      // Accent stripe
-      const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.16, 0.16, 3.85)), accentMat);
-      stripe.position.set(0, 1.72, 0.02);
-      bodyGroup.add(stripe);
-
-      // Side running boards
-      [-1.12, 1.12].forEach((sx) => {
-        const step = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.09, 1.95)), trimMat);
-        step.position.set(sx, 1.26, -0.15);
-        bodyGroup.add(step);
-      });
-
-      // Flush tinted glazing + B-pillars
-      const windshield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.74, 0.66, 0.09)), glassMat);
-      windshield.position.set(0, 2.52, -0.92);
-      windshield.rotation.x = -0.36;
-      bodyGroup.add(windshield);
-      const rearGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.66, 0.56, 0.09)), glassMat);
-      rearGlass.position.set(0, 2.54, 0.54);
-      bodyGroup.add(rearGlass);
-      const sideGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.18, 0.54, 1.18)), glassMat);
-      sideGlass.position.set(0, 2.52, -0.18);
-      bodyGroup.add(sideGlass);
-      [-1.1, 1.1].forEach((px) => {
-        const pil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.56, 0.1)), trimMat);
-        pil.position.set(px, 2.52, -0.2);
-        bodyGroup.add(pil);
-      });
-
-      // Tubular bed roll bar + pod lamps
-      [-0.78, 0.78].forEach((rx) => {
-        addTube(bodyGroup, [rx, 2.18, 0.68], [rx, 3.04, 0.68], chassisMat, 1.0);
-        addTube(bodyGroup, [rx, 3.04, 0.68], [rx, 2.22, 1.56], chassisMat, 0.9);
-      });
-      addTube(bodyGroup, [-0.78, 3.04, 0.68], [0.78, 3.04, 0.68], chassisMat, 1.0);
-      [-0.36, 0.36].forEach((lx) => {
-        const pod = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.11, 0.14, 10)), trimMat);
-        pod.rotation.x = Math.PI / 2;
-        pod.position.set(lx, 3.16, 0.66);
-        bodyGroup.add(pod);
-        const lens = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.095, 10)), headlightMat);
-        lens.rotation.y = Math.PI;
-        lens.position.set(lx, 3.16, 0.585);
-        bodyGroup.add(lens);
-      });
-
-      // Bumpers, bull bar & mesh grille
-      const fBumper = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 0.24, 0.24)), trimMat);
-      fBumper.position.set(0, 1.46, -2.26);
-      bodyGroup.add(fBumper);
-      addTube(bodyGroup, [-0.58, 1.56, -2.35], [-0.5, 2.02, -2.3], chromeMat, 0.75);
-      addTube(bodyGroup, [0.58, 1.56, -2.35], [0.5, 2.02, -2.3], chromeMat, 0.75);
-      addTube(bodyGroup, [-0.5, 2.02, -2.3], [0.5, 2.02, -2.3], chromeMat, 0.75);
-
-      const rBumper = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.18, 0.24, 0.22)), trimMat);
-      rBumper.position.set(0, 1.5, 2.24);
-      bodyGroup.add(rBumper);
-
-      [-0.52, 0.52].forEach((ex) => {
-        const tip = new THREE.Mesh(exhaustGeo, chromeMat);
-        tip.position.set(ex, 1.38, 2.28);
-        bodyGroup.add(tip);
-      });
-
-      addFrontGrille(bodyGroup, 1.02, 0.38, 1.84, -2.25);
-      addLampPair(bodyGroup, 0.76, 1.84, -2.26, 2.27, 0.95);
-      addSideMirrors(bodyGroup, trackGeo, paintMat, trimMat, mirrorGlassMat, {
-        x: 1.06,
-        y: 2.32,
-        z: -0.68,
-        scale: 0.92,
-      });
-      addDoorHandles(bodyGroup, trackGeo, trimMat, { x: 1.09, y: 1.98, zPositions: [-0.08] });
-
-      radius = 2.28;
-      topY = 3.28;
-    } else if (style === 'buddyBuggy') {
-      addWheel(-1.32, wheelR, -1.42);
-      addWheel(1.32, wheelR, -1.42);
-      addWheel(-1.32, wheelR, 1.42);
-      addWheel(1.32, wheelR, 1.42);
-
-      // Suspension A-arms
-      [-1, 1].forEach((side) => {
-        [-1.42, 1.42].forEach((az) => {
-          addTube(bodyGroup, [side * 0.62, 0.58, az], [side * 1.28, wheelR, az], chassisMat, 0.72);
-          addTube(bodyGroup, [side * 0.66, 0.88, az], [side * 1.24, wheelR + 0.14, az], accentMat, 0.58);
+    loadModel(spec.url)
+      .then((scene) => {
+        const model = scene.clone(true);
+        remapModelMaterials(model, materials);
+        placeholder.removeFromParent();
+        placeholderWheels.forEach((w) => {
+          w.removeFromParent();
+          const i = wheelMeshes.indexOf(w);
+          if (i >= 0) wheelMeshes.splice(i, 1);
         });
+        for (const child of [...model.children]) {
+          child.scale.multiplyScalar(spec.scale);
+          if (child.name.startsWith('wheel-')) {
+            child.position.multiplyScalar(spec.scale);
+            root.add(child);
+            wheelMeshes.push(child);
+          } else {
+            bodyGroup.add(child);
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn(`NPC model failed to load (${spec.url}), keeping placeholder`, err);
       });
-
-      const tub = new THREE.Mesh(buddyBuggyTubGeo, paintMat);
-      tub.castShadow = true;
-      tub.receiveShadow = true;
-      bodyGroup.add(tub);
-
-      addArches(0.95, 0.62, -1.42, 1.42, false);
-
-      // Accent hood panel & scoop
-      const hood = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.12, 0.98)), accentMat);
-      hood.position.set(0, 1.18, -1.04);
-      hood.rotation.x = 0.08;
-      bodyGroup.add(hood);
-
-      // Bucket seats inside open cockpit
-      [-0.4, 0.4].forEach((sx) => {
-        const seatBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.62, 0.16)), seatMat);
-        seatBack.position.set(sx, 1.28, 0.28);
-        seatBack.rotation.x = -0.18;
-        bodyGroup.add(seatBack);
-        const cushion = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.14, 0.44)), seatMat);
-        cushion.position.set(sx, 1.0, 0.02);
-        bodyGroup.add(cushion);
-      });
-
-      // Exposed tubular roll cage
-      [-0.68, 0.68].forEach((cx) => {
-        addTube(bodyGroup, [cx, 1.12, -0.78], [cx * 0.92, 1.9, -0.22], chassisMat, 0.92);
-        addTube(bodyGroup, [cx * 0.92, 1.9, -0.22], [cx * 0.92, 1.88, 0.72], chassisMat, 0.92);
-        addTube(bodyGroup, [cx * 0.92, 1.88, 0.72], [cx, 1.18, 1.42], chassisMat, 0.88);
-        addTube(bodyGroup, [cx * 0.92, 1.88, 0.72], [cx, 1.08, 0.68], chassisMat, 0.85);
-        addTube(bodyGroup, [cx, 1.12, -0.78], [cx, 1.08, 0.68], chassisMat, 0.78);
-      });
-      addTube(bodyGroup, [-0.63, 1.9, -0.22], [0.63, 1.9, -0.22], chassisMat, 0.92);
-      addTube(bodyGroup, [-0.63, 1.88, 0.72], [0.63, 1.88, 0.72], chassisMat, 0.92);
-
-      // Windshield visor + roof LED bar
-      const visor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.22, 0.42, 0.07)), glassMat);
-      visor.position.set(0, 1.54, -0.49);
-      visor.rotation.x = -0.58;
-      bodyGroup.add(visor);
-      const lightBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.06, 0.1, 0.12)), trimMat);
-      lightBar.position.set(0, 1.98, -0.24);
-      bodyGroup.add(lightBar);
-      const lightBarLens = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.94, 0.06, 0.06)), headlightMat);
-      lightBarLens.position.set(0, 1.98, -0.29);
-      bodyGroup.add(lightBarLens);
-
-      // Exposed rear engine cover & dual exhausts
-      const eng = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.84, 0.34, 0.76)), chassisMat);
-      eng.position.set(0, 1.32, 1.2);
-      bodyGroup.add(eng);
-      [-0.3, 0.3].forEach((ex) => {
-        const tip = new THREE.Mesh(exhaustGeo, chromeMat);
-        tip.position.set(ex, 0.92, 1.92);
-        bodyGroup.add(tip);
-      });
-
-      addFrontGrille(bodyGroup, 0.78, 0.24, 0.86, -1.9);
-      addLampPair(bodyGroup, 0.56, 0.94, -1.88, 1.88, 0.82);
-      addSideMirrors(bodyGroup, trackGeo, accentMat, trimMat, mirrorGlassMat, {
-        x: 0.76,
-        y: 1.34,
-        z: -0.52,
-        scale: 0.76,
-      });
-
-      radius = 1.98;
-      topY = 2.12;
-    } else if (style === 'van') {
-      addWheel(-1.05, wheelR, -1.35);
-      addWheel(1.05, wheelR, -1.35);
-      addWheel(-1.05, wheelR, 1.35);
-      addWheel(1.05, wheelR, 1.35);
-
-      const body = new THREE.Mesh(vanBodyGeo, paintMat);
-      body.castShadow = true;
-      body.receiveShadow = true;
-      bodyGroup.add(body);
-
-      addArches(0.93, 0.58, -1.35, 1.35, false);
-
-      // Lower rocker cladding & bumpers
-      const fBumper = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.04, 0.26, 0.2)), trimMat);
-      fBumper.position.set(0, 0.66, -2.2);
-      bodyGroup.add(fBumper);
-      const rBumper = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.04, 0.26, 0.2)), trimMat);
-      rBumper.position.set(0, 0.66, 2.2);
-      bodyGroup.add(rBumper);
-
-      // Flush glazing & pillars
-      const windshield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.74, 0.68, 0.08)), glassMat);
-      windshield.position.set(0, 1.78, -1.66);
-      windshield.rotation.x = -0.66;
-      bodyGroup.add(windshield);
-      const sideGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.12, 0.56, 3.05)), glassMat);
-      sideGlass.position.set(0, 1.68, 0.22);
-      bodyGroup.add(sideGlass);
-      const rearGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.62, 0.56, 0.08)), glassMat);
-      rearGlass.position.set(0, 1.7, 2.22);
-      bodyGroup.add(rearGlass);
-      [-1.07, 1.07].forEach((px) => {
-        [-0.55, 0.72].forEach((pz) => {
-          const pil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.58, 0.14)), trimMat);
-          pil.position.set(px, 1.68, pz);
-          bodyGroup.add(pil);
-        });
-      });
-
-      // Roof rack rails & crossbars
-      [-0.68, 0.68].forEach((rx) => {
-        const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.08, 2.55)), chromeMat);
-        rail.position.set(rx, 2.34, 0.32);
-        bodyGroup.add(rail);
-      });
-      [-0.6, 0.3, 1.2].forEach((cz) => {
-        const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.38, 0.05, 0.08)), trimMat);
-        bar.position.set(0, 2.36, cz);
-        bodyGroup.add(bar);
-      });
-
-      addFrontGrille(bodyGroup, 0.96, 0.28, 0.98, -2.23);
-      addLampPair(bodyGroup, 0.7, 0.98, -2.24, 2.24, 1.0);
-      addSideMirrors(bodyGroup, trackGeo, trimMat, trimMat, mirrorGlassMat, {
-        x: 1.03,
-        y: 1.48,
-        z: -1.42,
-        scale: 0.88,
-      });
-      addDoorHandles(bodyGroup, trackGeo, trimMat, { x: 1.06, y: 1.18, zPositions: [-0.88, 0.1] });
-
-      radius = 2.18;
-      topY = 2.48;
-    } else if (style === 'pickup') {
-      addWheel(-1.05, wheelR, -1.42);
-      addWheel(1.05, wheelR, -1.42);
-      addWheel(-1.05, wheelR, 1.42);
-      addWheel(1.05, wheelR, 1.42);
-
-      const body = new THREE.Mesh(pickupBodyGeo, paintMat);
-      body.castShadow = true;
-      body.receiveShadow = true;
-      bodyGroup.add(body);
-
-      addArches(0.92, 0.58, -1.42, 1.42, false);
-
-      // Recessed dark bed floor liner
-      const bedLiner = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.66, 0.07, 1.54)), trimMat);
-      bedLiner.position.set(0, 1.27, 1.3);
-      bodyGroup.add(bedLiner);
-
-      // Flush cab glazing & pillars
-      const windshield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.68, 0.62, 0.08)), glassMat);
-      windshield.position.set(0, 1.56, -0.89);
-      windshield.rotation.x = -0.5;
-      bodyGroup.add(windshield);
-      const rearGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.62, 0.48, 0.08)), glassMat);
-      rearGlass.position.set(0, 1.58, 0.43);
-      bodyGroup.add(rearGlass);
-      const sideGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.08, 0.48, 1.02)), glassMat);
-      sideGlass.position.set(0, 1.56, -0.2);
-      bodyGroup.add(sideGlass);
-      [-1.05, 1.05].forEach((px) => {
-        const pil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.5, 0.09)), trimMat);
-        pil.position.set(px, 1.56, -0.22);
-        bodyGroup.add(pil);
-      });
-
-      // Bumpers & exhaust
-      const fBumper = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.08, 0.22, 0.2)), trimMat);
-      fBumper.position.set(0, 0.66, -2.26);
-      bodyGroup.add(fBumper);
-      const rBumper = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.08, 0.22, 0.2)), trimMat);
-      rBumper.position.set(0, 0.68, 2.26);
-      bodyGroup.add(rBumper);
-      const tip = new THREE.Mesh(exhaustGeo, chromeMat);
-      tip.position.set(0.62, 0.56, 2.28);
-      bodyGroup.add(tip);
-
-      addFrontGrille(bodyGroup, 0.94, 0.3, 0.96, -2.26);
-      addLampPair(bodyGroup, 0.7, 0.96, -2.27, 2.26, 0.92);
-      addSideMirrors(bodyGroup, trackGeo, paintMat, trimMat, mirrorGlassMat, {
-        x: 1.02,
-        y: 1.36,
-        z: -0.78,
-        scale: 0.85,
-      });
-      addDoorHandles(bodyGroup, trackGeo, trimMat, { x: 1.04, y: 1.06, zPositions: [-0.08] });
-
-      radius = 2.12;
-      topY = 2.08;
-    } else {
-      // Sculpted Sedan
-      addWheel(-0.98, wheelR, -1.28);
-      addWheel(0.98, wheelR, -1.28);
-      addWheel(-0.98, wheelR, 1.28);
-      addWheel(0.98, wheelR, 1.28);
-
-      const body = new THREE.Mesh(sedanBodyGeo, paintMat);
-      body.castShadow = true;
-      body.receiveShadow = true;
-      bodyGroup.add(body);
-
-      addArches(0.86, 0.56, -1.28, 1.28, false);
-
-      // Flush wraparound glazing + B-pillars
-      const windshield = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.62, 0.58, 0.08)), glassMat);
-      windshield.position.set(0, 1.34, -0.72);
-      windshield.rotation.x = -0.68;
-      bodyGroup.add(windshield);
-      const rearGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.56, 0.56, 0.08)), glassMat);
-      rearGlass.position.set(0, 1.36, 0.96);
-      rearGlass.rotation.x = 0.78;
-      bodyGroup.add(rearGlass);
-      const sideGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.0, 0.42, 1.36)), glassMat);
-      sideGlass.position.set(0, 1.36, 0.1);
-      bodyGroup.add(sideGlass);
-      [-1.01, 1.01].forEach((px) => {
-        const pil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.06, 0.44, 0.1)), trimMat);
-        pil.position.set(px, 1.36, 0.08);
-        bodyGroup.add(pil);
-      });
-
-      // Lower bumper skirts, lip spoiler & twin exhaust tips
-      const fSkirt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.98, 0.16, 0.18)), trimMat);
-      fSkirt.position.set(0, 0.54, -2.1);
-      bodyGroup.add(fSkirt);
-      const rSkirt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.98, 0.16, 0.18)), trimMat);
-      rSkirt.position.set(0, 0.58, 2.1);
-      bodyGroup.add(rSkirt);
-      const lip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.56, 0.06, 0.16)), trimMat);
-      lip.position.set(0, 1.18, 1.92);
-      bodyGroup.add(lip);
-      [-0.5, 0.5].forEach((ex) => {
-        const tip = new THREE.Mesh(exhaustGeo, chromeMat);
-        tip.position.set(ex, 0.5, 2.14);
-        bodyGroup.add(tip);
-      });
-
-      addFrontGrille(bodyGroup, 0.88, 0.24, 0.8, -2.11);
-      addLampPair(bodyGroup, 0.64, 0.84, -2.12, 2.14, 0.78);
-      addSideMirrors(bodyGroup, trackGeo, paintMat, trimMat, mirrorGlassMat, {
-        x: 0.98,
-        y: 1.16,
-        z: -0.66,
-        scale: 0.82,
-      });
-      addDoorHandles(bodyGroup, trackGeo, trimMat, { x: 1.0, y: 0.96, zPositions: [-0.2, 0.62] });
-
-      radius = 2.0;
-      topY = 1.82;
-    }
 
     // Roaming Friend signature: antenna flag pennant + glowing ground ring when following
     let beaconRing: THREE.Mesh | null = null;
@@ -1400,7 +737,7 @@ export function createNpcTrafficRig(
       root.add(beaconRing);
 
       flagPivot = new THREE.Group();
-      flagPivot.position.set(0.65, isBig ? 2.16 : 1.1, 1.32);
+      flagPivot.position.set(0.65, spec.topY * 0.62, spec.length * 0.3);
       const pole = new THREE.Mesh(flagPoleGeo, flagPoleMat);
       flagPivot.add(pole);
       const clothMat = trackMat(
@@ -1416,7 +753,16 @@ export function createNpcTrafficRig(
       bodyGroup.add(flagPivot);
     }
 
-    return { root, bodyGroup, wheelMeshes, beaconRing, flagPivot, wheelRadius: wheelR, radius, topY };
+    return {
+      root,
+      bodyGroup,
+      wheelMeshes,
+      beaconRing,
+      flagPivot,
+      wheelRadius: spec.wheelRadius,
+      radius: spec.radius,
+      topY: spec.topY,
+    };
   };
 
   const vehicles: NpcVehicle[] = [];
@@ -1448,7 +794,7 @@ export function createNpcTrafficRig(
       const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
       const startIdx = Math.floor((i / tr.count) * tr.pts.length) % tr.pts.length;
       const spec = trafficPalette[(nextId + routeIdx) % trafficPalette.length];
-      const built = buildMesh(spec.style, spec.color, 0xffffff, false);
+      const built = buildMesh(spec.style, spec.color, spec.accent, false, spec.model);
       const start = sampleWaypointPos(tr.pts, startIdx, dir, tr.laneOffset);
       const sy = surfaceHeightAt(start.x, start.z, mapId, 12);
       built.root.position.set(start.x, sy, start.z);
@@ -1599,8 +945,10 @@ export function createNpcTrafficRig(
     isStarlight: boolean,
     obstacles: ObstacleCircle[]
   ): void => {
-    headlightMat.emissiveIntensity = isStarlight ? 2.4 : 0.6;
-    taillightMat.emissiveIntensity = isStarlight ? 1.8 : 0.45;
+    const headlightGlow = isStarlight ? 2.4 : 0.45;
+    const taillightGlow = isStarlight ? 1.8 : 0.5;
+    for (const m of npcHeadlightMats) m.emissiveIntensity = headlightGlow;
+    for (const m of npcTaillightMats) m.emissiveIntensity = taillightGlow;
 
     const bounds = getMapBounds(mapId);
     const pFx = -Math.sin(playerYaw);
@@ -1808,7 +1156,6 @@ export function createNpcTrafficRig(
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
-      localTextures.forEach((t) => t.dispose());
     },
   };
 }
