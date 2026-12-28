@@ -89,12 +89,26 @@ export function makeVehicleMaterials(
 
 export function remapModelMaterials(model: THREE.Object3D, materials: VehicleMaterials): void {
   const byName = new Map<string, THREE.Material>(Object.entries(materials));
+  // `painttex` is a livery texture whose main colour was neutralised to
+  // near-white in preprocessing; tint it with the paint colour per instance.
+  let paintTex: THREE.MeshStandardMaterial | undefined;
+  const remap = (m: THREE.Material): THREE.Material => {
+    if (m.name === 'painttex') {
+      if (!paintTex) {
+        paintTex = (m as THREE.MeshStandardMaterial).clone();
+        paintTex.color.copy(materials.paint.color);
+        const list = (materials.paint.userData.texMats ??= []) as THREE.MeshStandardMaterial[];
+        list.push(paintTex);
+      }
+      return paintTex;
+    }
+    return byName.get(m.name) ?? m;
+  };
   model.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    const remap = (m: THREE.Material) => byName.get(m.name) ?? m;
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(remap) : remap(mesh.material);
   });
 }
@@ -216,6 +230,9 @@ export function createModelVehicle(
       const c = colorOf(colorId);
       materials.paint.color.set(c.hex);
       materials.accent.color.set(c.accentHex);
+      ((materials.paint.userData.texMats ?? []) as THREE.MeshStandardMaterial[]).forEach((m) =>
+        m.color.set(c.hex)
+      );
     },
     setLightsNightMode: (isNight) => {
       materials.headlight.emissiveIntensity = isNight ? 2.4 : 0.25;

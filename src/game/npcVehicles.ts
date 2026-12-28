@@ -612,7 +612,7 @@ export function createNpcTrafficRig(
     bus: { url: '/models/npc-bus.gltf', scale: 1, wheelRadius: 0.37, radius: 3.4, topY: 2.37, length: 7.6 },
     firetruck: { url: '/models/npc-firetruck.gltf', scale: 1, wheelRadius: 0.27, radius: 3.0, topY: 2.62, length: 6.4 },
     buddyTruck: { url: '/models/truck.gltf', scale: 0.72, wheelRadius: 0.73, radius: 2.3, topY: 2.94, length: 4.4 },
-    buddyBuggy: { url: '/models/buggy.gltf', scale: 0.78, wheelRadius: 0.61, radius: 2.1, topY: 1.89, length: 4.2 },
+    buddyBuggy: { url: '/models/buggy.gltf', scale: 0.78, wheelRadius: 0.56, radius: 2.2, topY: 1.68, length: 4.4 },
   };
 
   // Traffic palette (pleasant toy-scale cars)

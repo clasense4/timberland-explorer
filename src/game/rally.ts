@@ -6,8 +6,8 @@ import { createModelVehicle } from './modelVehicle';
 import { roundedBox } from './vehicleParts';
 
 /**
- * Rally GT: Kenney Toy Car Kit CC0 racer with rally pod lamps, a rear LED
- * bar and boost flames. See public/models/LICENSES.md.
+ * Rally GT: Kayque Rotondo CC0 Faisca RS rally hatch with a rear LED bar
+ * and boost flames. See public/models/LICENSES.md.
  */
 export function createRallyCar(
   textures: ProceduralTextureSet,
@@ -17,32 +17,19 @@ export function createRallyCar(
     textures,
     {
       url: '/models/rally.gltf',
-      wheelRadius: 0.74,
+      wheelRadius: 0.62,
       wheelPositions: {
-        fl: { x: -1.3, z: -1.48 },
-        fr: { x: 1.3, z: -1.48 },
-        rl: { x: -1.3, z: 1.48 },
-        rr: { x: 1.3, z: 1.48 },
+        fl: { x: -1.26, z: -1.48 },
+        fr: { x: 1.26, z: -1.48 },
+        rl: { x: -1.26, z: 1.48 },
+        rr: { x: 1.26, z: 1.48 },
       },
       shadowSize: [4.2, 6.0],
       buildExtras: ({ chassisGroup, materials, trackGeo }) => {
-        // Quad rally pod lamps on the nose.
-        [-0.52, -0.18, 0.18, 0.52].forEach((lx) => {
-          const housingGeo = trackGeo(new THREE.CylinderGeometry(0.15, 0.13, 0.18, 14));
-          housingGeo.rotateX(Math.PI / 2);
-          const housing = new THREE.Mesh(housingGeo, materials.trim);
-          housing.position.set(lx, 1.62, -2.52);
-          chassisGroup.add(housing);
-          const lensGeo = trackGeo(new THREE.CylinderGeometry(0.115, 0.115, 0.06, 14));
-          lensGeo.rotateX(Math.PI / 2);
-          const lens = new THREE.Mesh(lensGeo, materials.headlight);
-          lens.position.set(lx, 1.62, -2.62);
-          chassisGroup.add(lens);
-        });
 
         // Rear LED light bar.
         const ledBar = new THREE.Mesh(roundedBox(trackGeo, 1.7, 0.16, 0.08, 0.04), materials.taillight);
-        ledBar.position.set(0, 1.5, 2.62);
+        ledBar.position.set(0, 1.62, 2.58);
         chassisGroup.add(ledBar);
 
         // Boost flame cones at the exhausts.
@@ -57,7 +44,7 @@ export function createRallyCar(
           const geo = trackGeo(new THREE.ConeGeometry(0.16, 0.9, 12));
           geo.rotateX(-Math.PI / 2);
           const flame = new THREE.Mesh(geo, flameMat);
-          flame.position.set(fx, 0.72, 2.85);
+          flame.position.set(fx, 0.62, 2.72);
           chassisGroup.add(flame);
           flames.push(flame);
         });

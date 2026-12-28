@@ -61,16 +61,16 @@ import { createWorldProps } from './worldProps';
 
 const TOPPER_ANCHORS: Record<VehicleType, { y: number; z: number; scale: number }> = {
   truck: { y: 4.02, z: -0.35, scale: 1.0 },
-  buggy: { y: 2.42, z: 0.35, scale: 0.85 },
-  crawler: { y: 2.98, z: 0.35, scale: 1.0 },
-  rally: { y: 2.62, z: 0.35, scale: 0.78 },
+  buggy: { y: 2.18, z: 0.35, scale: 0.85 },
+  crawler: { y: 2.9, z: 0.35, scale: 1.0 },
+  rally: { y: 2.38, z: 0.35, scale: 0.78 },
 };
 
 const EXHAUST_ANCHORS: Record<VehicleType, { x: number; y: number; z: number }> = {
   truck: { x: 0.95, y: 3.55, z: 1.15 },
-  buggy: { x: 0.42, y: 1.05, z: 2.62 },
+  buggy: { x: 0.42, y: 0.95, z: 2.9 },
   crawler: { x: 0.58, y: 1.05, z: 2.68 },
-  rally: { x: 0.5, y: 0.72, z: 2.8 },
+  rally: { x: 0.5, y: 0.62, z: 2.66 },
 };
 
 interface ActiveEmote {

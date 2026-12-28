@@ -6,9 +6,9 @@ import { createModelVehicle } from './modelVehicle';
 import { coilSpring, tubeBetween } from './vehicleParts';
 
 /**
- * Dune Buggy: Kenney Toy Car Kit CC0 drag racer on an open-wheel track,
- * with A-arms, coil springs and a whip flag. See public/models/LICENSES.md.
- * Staggered wheels: front r0.68, rear r0.85 around a 0.78 pivot height.
+ * Dune Buggy: Kayque Rotondo CC0 Procela open-top rally convertible on an
+ * open-wheel track, with A-arms, coil springs and a whip flag.
+ * Staggered wheels: front r0.60, rear r0.72 around a 0.68 pivot height.
  */
 export function createDuneBuggy(
   textures: ProceduralTextureSet,
@@ -18,21 +18,21 @@ export function createDuneBuggy(
     textures,
     {
       url: '/models/buggy.gltf',
-      wheelRadius: 0.78,
+      wheelRadius: 0.68,
       wheelPositions: {
-        fl: { x: -1.45, z: -1.476, yOffset: -0.1 },
-        fr: { x: 1.45, z: -1.476, yOffset: -0.1 },
-        rl: { x: -1.55, z: 1.824, yOffset: 0.07 },
-        rr: { x: 1.55, z: 1.824, yOffset: 0.07 },
+        fl: { x: -1.42, z: -1.476, yOffset: -0.08 },
+        fr: { x: 1.42, z: -1.476, yOffset: -0.08 },
+        rl: { x: -1.5, z: 1.824, yOffset: 0.04 },
+        rr: { x: 1.5, z: 1.824, yOffset: 0.04 },
       },
       shadowSize: [4.6, 6.4],
       buildExtras: ({ chassisGroup, materials, trackGeo }) => {
         // A-arms + coil springs connecting the narrow body to the wheels.
         const corners = [
-          { side: -1, z: -1.476, x: 1.45, y: 0.68 },
-          { side: 1, z: -1.476, x: 1.45, y: 0.68 },
-          { side: -1, z: 1.824, x: 1.55, y: 0.85 },
-          { side: 1, z: 1.824, x: 1.55, y: 0.85 },
+          { side: -1, z: -1.476, x: 1.42, y: 0.6 },
+          { side: 1, z: -1.476, x: 1.42, y: 0.6 },
+          { side: -1, z: 1.824, x: 1.5, y: 0.72 },
+          { side: 1, z: 1.824, x: 1.5, y: 0.72 },
         ];
         corners.forEach(({ side, z, x, y }) => {
           chassisGroup.add(
@@ -59,17 +59,6 @@ export function createDuneBuggy(
           chassisGroup.add(spring);
         });
 
-        // Front light bar.
-        const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 0.09, 0.09)), materials.trim);
-        bar.position.set(0, 1.55, -2.35);
-        chassisGroup.add(bar);
-        [-0.36, 0, 0.36].forEach((lx) => {
-          const lampGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.1, 14));
-          lampGeo.rotateX(Math.PI / 2);
-          const lamp = new THREE.Mesh(lampGeo, materials.headlight);
-          lamp.position.set(lx, 1.55, -2.42);
-          chassisGroup.add(lamp);
-        });
 
         // Whip antenna with a fluttering flag.
         const flagPivot = new THREE.Group();
