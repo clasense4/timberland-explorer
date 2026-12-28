@@ -3,10 +3,23 @@ import type { ProceduralTextureSet } from './textures';
 import type { MonsterTruckRig } from './truck';
 import { TRUCK_COLORS, type TruckColorId } from './types';
 import { applyFresnelRimLight } from './optics';
+import {
+  addBrakeAssembly,
+  addDoorHandles,
+  addLicensePlates,
+  addSideMirrors,
+  addWipers,
+  createBrakeRotorTexture,
+  createGrilleMeshTexture,
+  createTireProfileGeo,
+  createWheelArchGeo,
+  populateAlloyRim,
+} from './carParts';
 
 /**
- * Builds a low-slung widebody Rally GT coupe with hood intake scoop, roof vent,
- * quad rally fog lamps, carbon twin-plane GT rear wing, rear diffuser, and multi-spoke wheels.
+ * Builds a realistic low-slung widebody Rally GT coupe with curved wheel arches,
+ * front splitter & canards, intercooler grille, quad rally fog lamps, carbon twin-plane GT rear wing,
+ * finned diffuser, shark-fin antenna, wipers, brake calipers, and multi-spoke gold wheels.
  */
 export function createRallyCar(
   textures: ProceduralTextureSet,
@@ -18,6 +31,7 @@ export function createRallyCar(
 
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
+  const localTextures: THREE.Texture[] = [];
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -26,6 +40,10 @@ export function createRallyCar(
   const trackMat = <T extends THREE.Material>(m: T): T => {
     materials.push(m);
     return m;
+  };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    localTextures.push(t);
+    return t;
   };
 
   const startColor = TRUCK_COLORS.find((c) => c.id === initialColorId) ?? TRUCK_COLORS[0];
@@ -70,7 +88,7 @@ export function createRallyCar(
 
   const carbonMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x1c2026,
+      color: 0x1a1e24,
       map: textures.chassisNoiseMap,
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.28, 0.28),
@@ -86,7 +104,7 @@ export function createRallyCar(
   const chromeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
-      roughness: 0.3,
+      roughness: 0.28,
       metalness: 0.85,
       envMapIntensity: 0.5,
     })
@@ -95,13 +113,22 @@ export function createRallyCar(
   const glassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0x09131c,
-      roughness: 0.22,
+      roughness: 0.2,
       metalness: 0.12,
       clearcoat: 0.35,
       clearcoatRoughness: 0.26,
       envMapIntensity: 0.38,
-      opacity: 0.92,
+      opacity: 0.85,
       transparent: true,
+    })
+  );
+
+  const mirrorGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.12,
+      metalness: 0.92,
+      envMapIntensity: 0.65,
     })
   );
 
@@ -126,8 +153,36 @@ export function createRallyCar(
   const goldRimMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xeab308,
-      roughness: 0.26,
-      metalness: 0.82,
+      roughness: 0.28,
+      metalness: 0.8,
+      envMapIntensity: 0.5,
+    })
+  );
+
+  const grilleTex = trackTex(createGrilleMeshTexture());
+  grilleTex.repeat.set(3, 1);
+  const grilleMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: grilleTex,
+      roughness: 0.5,
+      metalness: 0.48,
+    })
+  );
+
+  const rotorTex = trackTex(createBrakeRotorTexture());
+  const rotorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: rotorTex,
+      roughness: 0.36,
+      metalness: 0.8,
+    })
+  );
+
+  const caliperMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      roughness: 0.34,
+      metalness: 0.35,
     })
   );
 
@@ -158,37 +213,48 @@ export function createRallyCar(
     })
   );
 
-  // 1. Carbon underbody aero tray & low side skirts
-  const floorTray = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.04, 0.16, 4.46)), carbonMat);
+  // 1. Carbon underbody aero tray, splitter w/ struts & side canards
+  const floorTray = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.04, 0.14, 4.46)), carbonMat);
   floorTray.position.set(0, 0.62, 0.02);
   floorTray.castShadow = true;
   floorTray.receiveShadow = true;
   chassisGroup.add(floorTray);
 
-  const splitter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.22, 0.09, 0.62)), carbonMat);
-  splitter.position.set(0, 0.6, -2.26);
+  const splitter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.26, 0.075, 0.66)), carbonMat);
+  splitter.position.set(0, 0.6, -2.28);
   chassisGroup.add(splitter);
 
-  const skirtGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.16, 2.24));
-  [-1.08, 1.08].forEach((sx) => {
-    const skirt = new THREE.Mesh(skirtGeo, carbonMat);
-    skirt.position.set(sx, 0.64, -0.02);
+  // Splitter tie rods & bumper dive canards
+  const rodGeo = trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.28, 6));
+  [-0.52, 0.52].forEach((rx) => {
+    const rod = new THREE.Mesh(rodGeo, chromeMat);
+    rod.position.set(rx, 0.72, -2.42);
+    rod.rotation.x = 0.22;
+    chassisGroup.add(rod);
+  });
+  [-1.08, 1.08].forEach((cx) => {
+    const canard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.04, 0.28)), carbonMat);
+    canard.position.set(cx, 0.84, -2.24);
+    canard.rotation.z = cx > 0 ? -0.22 : 0.22;
+    chassisGroup.add(canard);
+    const skirt = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.2, 0.14, 2.24)), carbonMat);
+    skirt.position.set(cx, 0.64, -0.02);
     chassisGroup.add(skirt);
   });
 
   // 2. Low-slung sculpted WRC Rally Coupe body (ExtrudeGeometry)
   const coupeShape = new THREE.Shape();
-  coupeShape.moveTo(-2.34, 0.66); // Aggressive front nose
-  coupeShape.lineTo(-2.32, 1.06); // Front fascia
-  coupeShape.quadraticCurveTo(-2.12, 1.24, -1.65, 1.28); // Sloped aero hood
-  coupeShape.lineTo(-0.92, 1.34); // Cowl base
-  coupeShape.lineTo(-0.18, 1.96); // Fastback windshield
-  coupeShape.lineTo(0.84, 1.94); // Low coupe roof
-  coupeShape.lineTo(1.78, 1.38); // Swept fastback rear glass
-  coupeShape.lineTo(2.3, 1.32); // Short rally trunk deck
-  coupeShape.lineTo(2.34, 0.72); // Rear bumper/diffuser
+  coupeShape.moveTo(-2.34, 0.66);
+  coupeShape.lineTo(-2.32, 1.06);
+  coupeShape.quadraticCurveTo(-2.12, 1.24, -1.65, 1.28);
+  coupeShape.lineTo(-0.92, 1.34);
+  coupeShape.lineTo(-0.18, 1.96);
+  coupeShape.lineTo(0.84, 1.94);
+  coupeShape.lineTo(1.78, 1.38);
+  coupeShape.lineTo(2.3, 1.32);
+  coupeShape.lineTo(2.34, 0.72);
   coupeShape.lineTo(1.75, 0.64);
-  coupeShape.lineTo(-2.34, 0.66);
+  coupeShape.closePath();
 
   const bodyExtrude = trackGeo(
     new THREE.ExtrudeGeometry(coupeShape, {
@@ -207,156 +273,217 @@ export function createRallyCar(
   bodyMesh.receiveShadow = true;
   chassisGroup.add(bodyMesh);
 
-  // Boxed widebody fender flares (rally homologation stance)
-  const flareGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.44, 1.28));
+  // Curved widebody fender arch flares
+  const archGeo = trackGeo(createWheelArchGeo(0.56, 0.74, 0.24, Math.PI * 0.96, 18));
   [
-    [-1.12, 0.94, -1.48],
-    [1.12, 0.94, -1.48],
-    [-1.14, 0.96, 1.48],
-    [1.14, 0.96, 1.48],
+    [-1.08, 0.72, -1.48],
+    [1.08, 0.72, -1.48],
+    [-1.1, 0.72, 1.48],
+    [1.1, 0.72, 1.48],
   ].forEach(([fx, fy, fz]) => {
-    const flare = new THREE.Mesh(flareGeo, paintMat);
-    flare.position.set(fx, fy, fz);
-    flare.castShadow = true;
-    chassisGroup.add(flare);
+    const arch = new THREE.Mesh(archGeo, paintMat);
+    arch.position.set(fx, fy, fz);
+    arch.castShadow = true;
+    chassisGroup.add(arch);
   });
 
-  // Livery stripes across hood, roof & flanks
-  const centerStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.06, 1.56)), accentMat);
+  // Livery stripes
+  const centerStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.05, 1.56)), accentMat);
   centerStripe.position.set(0, 1.34, -1.52);
   centerStripe.rotation.x = 0.08;
   chassisGroup.add(centerStripe);
-
-  const flankStripeGeo = trackGeo(new THREE.BoxGeometry(2.26, 0.18, 2.38));
-  const flankStripe = new THREE.Mesh(flankStripeGeo, accentMat);
-  flankStripe.position.set(0, 0.96, 0.02);
+  const flankStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.16, 0.14, 1.88)), accentMat);
+  flankStripe.position.set(0, 0.94, 0.0);
   chassisGroup.add(flankStripe);
 
-  // 3. Carbon Hood Intake Scoop & Roof Rally Air Vent
-  const hoodScoop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.76, 0.18, 0.72)), carbonMat);
+  // 3. Carbon Hood Intake Scoop, Hood Louvers, Pins & Roof Vent + Shark Fin Antenna
+  const hoodScoop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.76, 0.16, 0.72)), carbonMat);
   hoodScoop.position.set(0, 1.39, -1.36);
   hoodScoop.castShadow = true;
   chassisGroup.add(hoodScoop);
-
-  const hoodSlot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.58, 0.08, 0.08)), chromeMat);
-  hoodSlot.position.set(0, 1.41, -1.72);
+  const hoodSlot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.58, 0.07, 0.08)), grilleMat);
+  hoodSlot.position.set(0, 1.4, -1.72);
   chassisGroup.add(hoodSlot);
 
-  const roofScoop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.14, 0.56)), carbonMat);
-  roofScoop.position.set(0, 2.09, 0.14);
+  // Side hood heat extractors & quick-release pins
+  [-0.58, 0.58].forEach((vx) => {
+    const louver = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.04, 0.42)), carbonMat);
+    louver.position.set(vx, 1.36, -1.34);
+    louver.rotation.x = 0.07;
+    chassisGroup.add(louver);
+    const pin = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 10)), chromeMat);
+    pin.position.set(vx, 1.3, -1.96);
+    chassisGroup.add(pin);
+  });
+
+  const roofScoop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, 0.13, 0.56)), carbonMat);
+  roofScoop.position.set(0, 2.08, 0.14);
   chassisGroup.add(roofScoop);
 
-  // 4. Sleek wrap-around coupe glazing
-  const ws = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.76, 0.64, 0.09)), glassMat);
+  const sharkFin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.05, 0.16, 0.34)), carbonMat);
+  sharkFin.position.set(0, 2.08, 0.68);
+  sharkFin.rotation.x = -0.25;
+  chassisGroup.add(sharkFin);
+
+  // 4. Flush wrap-around coupe glazing + B-pillars + subtle interior roll cage/seats
+  const ws = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.76, 0.64, 0.08)), glassMat);
   ws.position.set(0, 1.66, -0.58);
   ws.rotation.x = -0.82;
   chassisGroup.add(ws);
 
-  const sideWin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.1, 0.42, 1.42)), glassMat);
-  sideWin.position.set(0, 1.66, 0.34);
-  chassisGroup.add(sideWin);
+  const sideWinGeo = trackGeo(new THREE.BoxGeometry(0.05, 0.4, 1.38));
+  [-1.06, 1.06].forEach((wx) => {
+    const sw = new THREE.Mesh(sideWinGeo, glassMat);
+    sw.position.set(wx, 1.66, 0.34);
+    chassisGroup.add(sw);
+    const bPillar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.07, 0.44, 0.09)), carbonMat);
+    bPillar.position.set(wx, 1.66, 0.38);
+    chassisGroup.add(bPillar);
+  });
 
-  const rearGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.72, 0.62, 0.09)), glassMat);
+  const rearGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.72, 0.62, 0.08)), glassMat);
   rearGlass.position.set(0, 1.66, 1.32);
   rearGlass.rotation.x = 1.02;
   chassisGroup.add(rearGlass);
 
-  // 5. Sharp headlights, quad rally hood fog pod lamps & full-width rear LED light bar
-  const grille = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.36, 0.28, 0.12)), carbonMat);
-  grille.position.set(0, 0.86, -2.38);
+  // Subtle bucket seat headrests visible through glass
+  [-0.38, 0.38].forEach((sx) => {
+    const seat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.38, 0.44, 0.18)), carbonMat);
+    seat.position.set(sx, 1.56, 0.36);
+    chassisGroup.add(seat);
+  });
+
+  // Side mirrors, door handles, wipers & license plates
+  addSideMirrors(chassisGroup, trackGeo, carbonMat, carbonMat, mirrorGlassMat, {
+    x: 1.04,
+    y: 1.44,
+    z: -0.58,
+    scale: 0.9,
+  });
+  addDoorHandles(chassisGroup, trackGeo, carbonMat, {
+    x: 1.08,
+    y: 1.18,
+    zPositions: [0.38],
+    length: 0.22,
+  });
+  addWipers(chassisGroup, trackGeo, carbonMat, {
+    y: 1.42,
+    z: -0.82,
+    rotX: -0.82,
+    width: 0.58,
+  });
+  addLicensePlates(
+    chassisGroup,
+    trackGeo,
+    trackMat,
+    carbonMat,
+    'WRC-GT1',
+    {
+      frontZ: -2.41,
+      frontY: 0.84,
+      rearZ: 2.38,
+      rearY: 0.96,
+      width: 0.54,
+      height: 0.22,
+      stripeHex: '#2563eb',
+    },
+    trackTex
+  );
+
+  // 5. Intercooler Honeycomb Grille, Sharp LED Headlights, Quad Rally Pods & Finned Diffuser
+  const grille = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.36, 0.28, 0.1)), grilleMat);
+  grille.position.set(0, 0.86, -2.36);
   chassisGroup.add(grille);
 
-  const headGeo = trackGeo(new THREE.BoxGeometry(0.44, 0.14, 0.12));
+  const intercooler = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.18, 0.06)), chromeMat);
+  intercooler.position.set(0, 0.85, -2.38);
+  chassisGroup.add(intercooler);
+
   [-0.78, 0.78].forEach((hx) => {
-    const hl = new THREE.Mesh(headGeo, headlightMat);
-    hl.position.set(hx, 1.04, -2.36);
+    const housing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.48, 0.17, 0.12)), carbonMat);
+    housing.position.set(hx, 1.04, -2.34);
+    chassisGroup.add(housing);
+    const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.1, 0.12)), headlightMat);
+    hl.position.set(hx, 1.04, -2.37);
     chassisGroup.add(hl);
   });
 
-  // Signature WRC quad rally pod lamp cluster on nose
+  // WRC quad rally fog pod lamps with dark bezels
   const podBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.22, 0.12, 0.18)), carbonMat);
   podBar.position.set(0, 1.18, -2.26);
   chassisGroup.add(podBar);
-
-  const podGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 12));
-  podGeo.rotateX(Math.PI / 2);
+  const podBezelGeo = trackGeo(new THREE.CylinderGeometry(0.135, 0.12, 0.14, 14)).rotateX(Math.PI / 2);
+  const podGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.1, 0.14, 14)).rotateX(Math.PI / 2);
   [-0.44, -0.15, 0.15, 0.44].forEach((px) => {
+    const bez = new THREE.Mesh(podBezelGeo, carbonMat);
+    bez.position.set(px, 1.24, -2.3);
+    chassisGroup.add(bez);
     const pod = new THREE.Mesh(podGeo, rallyPodMat);
-    pod.position.set(px, 1.24, -2.32);
+    pod.position.set(px, 1.24, -2.34);
     chassisGroup.add(pod);
   });
 
-  // Rear diffuser, twin titanium exhaust tips & wide LED taillight strip
+  // Rear diffuser with vertical aero strakes + twin titanium exhaust tips + wide LED blade
   const diffuser = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.94, 0.24, 0.28)), carbonMat);
   diffuser.position.set(0, 0.74, 2.34);
   chassisGroup.add(diffuser);
+  [-0.78, -0.26, 0.26, 0.78].forEach((fx) => {
+    const fin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.2, 0.34)), carbonMat);
+    fin.position.set(fx, 0.7, 2.36);
+    chassisGroup.add(fin);
+  });
 
-  const tailTipGeo = trackGeo(new THREE.CylinderGeometry(0.09, 0.095, 0.34, 12));
-  tailTipGeo.rotateX(Math.PI / 2);
+  const tailTipGeo = trackGeo(new THREE.CylinderGeometry(0.09, 0.095, 0.36, 14)).rotateX(Math.PI / 2);
   [-0.56, 0.56].forEach((ex) => {
     const tip = new THREE.Mesh(tailTipGeo, chromeMat);
     tip.position.set(ex, 0.72, 2.48);
     chassisGroup.add(tip);
   });
 
-  const rearLedBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.92, 0.13, 0.09)), taillightMat);
+  const rearBezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.96, 0.17, 0.08)), carbonMat);
+  rearBezel.position.set(0, 1.16, 2.36);
+  chassisGroup.add(rearBezel);
+  const rearLedBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 0.1, 0.09)), taillightMat);
   rearLedBar.position.set(0, 1.16, 2.38);
   chassisGroup.add(rearLedBar);
 
   // 6. Dual-Plane Carbon GT Rear Wing
-  const wingStrutGeo = trackGeo(new THREE.BoxGeometry(0.07, 0.66, 0.34));
   [-0.66, 0.66].forEach((wx) => {
-    const strut = new THREE.Mesh(wingStrutGeo, carbonMat);
+    const strut = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.07, 0.66, 0.34)), carbonMat);
     strut.position.set(wx, 1.66, 2.08);
     strut.rotation.x = 0.12;
     strut.castShadow = true;
     chassisGroup.add(strut);
   });
-
   const lowerBlade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.14, 0.07, 0.44)), carbonMat);
   lowerBlade.position.set(0, 1.88, 2.16);
   lowerBlade.rotation.x = 0.12;
   lowerBlade.castShadow = true;
   chassisGroup.add(lowerBlade);
-
   const upperBlade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.18, 0.07, 0.48)), paintMat);
   upperBlade.position.set(0, 2.06, 2.22);
   upperBlade.rotation.x = 0.18;
   upperBlade.castShadow = true;
   chassisGroup.add(upperBlade);
-
-  const endplateGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.42, 0.64));
   [-1.08, 1.08].forEach((ex) => {
-    const ep = new THREE.Mesh(endplateGeo, accentMat);
+    const ep = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.42, 0.64)), accentMat);
     ep.position.set(ex, 1.96, 2.18);
     chassisGroup.add(ep);
   });
 
-  // 7. Side-view aero mirrors
-  const mirrorGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.12, 0.16));
-  [-1.12, 1.12].forEach((mx) => {
-    const mirror = new THREE.Mesh(mirrorGeo, carbonMat);
-    mirror.position.set(mx, 1.44, -0.58);
-    chassisGroup.add(mirror);
-  });
-
-  // 8. Low-Profile Wide Rally Wheels with Gold Multi-Spoke Rims
+  // 7. Low-Profile Lathe-Profile Wide Rally Wheels + Gold 10-Spoke Rims + Brake Calipers
   const wheelRadius = 0.62;
   const tireWidth = 0.56;
-  const tireGeo = trackGeo(new THREE.CylinderGeometry(wheelRadius, wheelRadius, tireWidth, 24));
-  tireGeo.rotateZ(Math.PI / 2);
-
-  const rimGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.42, tireWidth + 0.03, 18));
-  rimGeo.rotateZ(Math.PI / 2);
-
-  const spokeGeo = trackGeo(new THREE.BoxGeometry(tireWidth + 0.06, 0.06, 0.72));
-  const hubGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.12, tireWidth + 0.09, 10));
-  hubGeo.rotateZ(Math.PI / 2);
+  const rimR = 0.42;
+  const tireGeo = trackGeo(createTireProfileGeo(wheelRadius, rimR, tireWidth, 28));
 
   const buildWheel = (x: number, z: number): { pivot: THREE.Group; spinner: THREE.Group } => {
+    const sideSign: 1 | -1 = x >= 0 ? 1 : -1;
     const pivot = new THREE.Group();
     pivot.position.set(x, wheelRadius, z);
     root.add(pivot);
+
+    addBrakeAssembly(pivot, trackGeo, rotorMat, caliperMat, { sideSign, rimR, tireWidth });
 
     const spinner = new THREE.Group();
     pivot.add(spinner);
@@ -366,18 +493,18 @@ export function createRallyCar(
     tire.receiveShadow = true;
     spinner.add(tire);
 
-    const rim = new THREE.Mesh(rimGeo, goldRimMat);
-    spinner.add(rim);
-
-    // 4 crossed spoke blades
-    for (let i = 0; i < 4; i++) {
-      const sp = new THREE.Mesh(spokeGeo, goldRimMat);
-      sp.rotation.x = (i / 4) * Math.PI;
-      spinner.add(sp);
-    }
-
-    const hub = new THREE.Mesh(hubGeo, chromeMat);
-    spinner.add(hub);
+    populateAlloyRim(spinner, trackGeo, {
+      sideSign,
+      rimR,
+      tireWidth,
+      spokeCount: 10,
+      spokeThickness: rimR * 0.095,
+      barrelMat: carbonMat,
+      spokeMat: goldRimMat,
+      lipMat: goldRimMat,
+      hubMat: chromeMat,
+      lugMat: chromeMat,
+    });
 
     return { pivot, spinner };
   };
@@ -387,7 +514,7 @@ export function createRallyCar(
   const rl = buildWheel(-1.16, 1.48);
   const rr = buildWheel(1.16, 1.48);
 
-  // Subtle boost flame cones hidden inside twin exhaust tips
+  // Boost flame cones hidden inside twin exhaust tips
   const flameMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
@@ -395,8 +522,7 @@ export function createRallyCar(
       opacity: 0,
     })
   );
-  const flameGeo = trackGeo(new THREE.ConeGeometry(0.08, 0.56, 8));
-  flameGeo.rotateX(Math.PI / 2);
+  const flameGeo = trackGeo(new THREE.ConeGeometry(0.08, 0.56, 8)).rotateX(Math.PI / 2);
   const flames: THREE.Mesh[] = [];
   [-0.56, 0.56].forEach((ex) => {
     const flame = new THREE.Mesh(flameGeo, flameMat);
@@ -405,7 +531,7 @@ export function createRallyCar(
     flames.push(flame);
   });
 
-  // 9. Soft radial contact shadow decal beneath rally car
+  // 8. Soft radial contact shadow decal beneath rally car
   const shadowGeo = trackGeo(new THREE.PlaneGeometry(4.4, 5.8));
   shadowGeo.rotateX(-Math.PI / 2);
   const shadowMat = trackMat(
@@ -451,7 +577,6 @@ export function createRallyCar(
       taillightMat.emissiveIntensity = isNight ? 1.9 : 0.95;
     },
     updateExtras: (elapsed: number, speed: number) => {
-      // Twin exhaust afterburner flicker at high speed
       const absSpeed = Math.abs(speed);
       const active = absSpeed > 26 ? Math.min(0.88, (absSpeed - 26) * 0.08) : 0;
       flameMat.opacity = active * (0.65 + Math.sin(elapsed * 42) * 0.35);
@@ -461,6 +586,7 @@ export function createRallyCar(
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
+      localTextures.forEach((t) => t.dispose());
     },
   };
 }

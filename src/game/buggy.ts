@@ -3,9 +3,18 @@ import type { ProceduralTextureSet } from './textures';
 import type { MonsterTruckRig } from './truck';
 import { TRUCK_COLORS, type TruckColorId } from './types';
 import { applyFresnelRimLight } from './optics';
+import {
+  addBrakeAssembly,
+  addLicensePlates,
+  addSideMirrors,
+  createBrakeRotorTexture,
+  createCoilSpringGeo,
+  createTireProfileGeo,
+  populateAlloyRim,
+} from './carParts';
 
 /**
- * Builds a composite open-wheel Baja Dune Buggy / Sand Rail matching MonsterTruckRig.
+ * Builds a realistic composite open-wheel Baja Dune Buggy / Sand Rail matching MonsterTruckRig.
  */
 export function createDuneBuggy(
   textures: ProceduralTextureSet,
@@ -17,6 +26,7 @@ export function createDuneBuggy(
 
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
+  const localTextures: THREE.Texture[] = [];
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -25,6 +35,10 @@ export function createDuneBuggy(
   const trackMat = <T extends THREE.Material>(m: T): T => {
     materials.push(m);
     return m;
+  };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    localTextures.push(t);
+    return t;
   };
 
   const startColor = TRUCK_COLORS.find((c) => c.id === initialColorId) ?? TRUCK_COLORS[0];
@@ -69,7 +83,7 @@ export function createDuneBuggy(
 
   const cageMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x242b34,
+      color: 0x222933,
       map: textures.chassisNoiseMap,
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.28, 0.28),
@@ -84,7 +98,7 @@ export function createDuneBuggy(
 
   const seatMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x1c1f24,
+      color: 0x1a1d22,
       map: textures.chassisNoiseMap,
       normalMap: textures.chassisNormalMap,
       normalScale: new THREE.Vector2(0.35, 0.35),
@@ -100,9 +114,18 @@ export function createDuneBuggy(
   const chromeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
-      roughness: 0.32,
+      roughness: 0.3,
       metalness: 0.85,
       envMapIntensity: 0.5,
+    })
+  );
+
+  const mirrorGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.12,
+      metalness: 0.92,
+      envMapIntensity: 0.65,
     })
   );
 
@@ -124,6 +147,23 @@ export function createDuneBuggy(
     )
   );
 
+  const rotorTex = trackTex(createBrakeRotorTexture());
+  const rotorMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: rotorTex,
+      roughness: 0.38,
+      metalness: 0.78,
+    })
+  );
+
+  const caliperMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      roughness: 0.36,
+      metalness: 0.32,
+    })
+  );
+
   const headlightMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xfffbeb,
@@ -142,81 +182,92 @@ export function createDuneBuggy(
     })
   );
 
+  const dashScreenMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.5,
+      roughness: 0.22,
+    })
+  );
+
   // 1. Low-slung aluminum belly pan & perimeter frame
-  const bellyGeo = trackGeo(new THREE.BoxGeometry(1.52, 0.2, 3.85));
-  const bellyMesh = new THREE.Mesh(bellyGeo, chromeMat);
+  const bellyMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.52, 0.18, 3.85)), chromeMat);
   bellyMesh.position.set(0, 0.78, 0.05);
   bellyMesh.castShadow = true;
   bellyMesh.receiveShadow = true;
   chassisGroup.add(bellyMesh);
 
-  const noseSkidGeo = trackGeo(new THREE.BoxGeometry(1.18, 0.14, 0.95));
-  const noseSkid = new THREE.Mesh(noseSkidGeo, chromeMat);
+  const noseSkid = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.16, 0.12, 0.96)), chromeMat);
   noseSkid.position.set(0, 0.88, -2.02);
   noseSkid.rotation.x = 0.42;
   chassisGroup.add(noseSkid);
 
   // 2. Sculpted beveled racing nose hood & side pods (ExtrudeGeometry)
   const sideShape = new THREE.Shape();
-  sideShape.moveTo(-2.12, 0.92); // Low nose tip
-  sideShape.lineTo(-1.35, 1.38); // Swept front hood
-  sideShape.lineTo(-0.55, 1.46); // Cowl base
-  sideShape.lineTo(0.85, 1.32); // Low waist along cockpit
-  sideShape.lineTo(1.88, 1.56); // Rear engine deck rise
-  sideShape.lineTo(2.04, 1.05); // Tail cutout
+  sideShape.moveTo(-2.12, 0.92);
+  sideShape.lineTo(-1.35, 1.38);
+  sideShape.lineTo(-0.55, 1.46);
+  sideShape.lineTo(0.85, 1.32);
+  sideShape.lineTo(1.88, 1.56);
+  sideShape.lineTo(2.04, 1.05);
   sideShape.lineTo(1.42, 0.84);
-  sideShape.lineTo(-2.12, 0.92);
+  sideShape.closePath();
 
   const bodyExtrude = trackGeo(
     new THREE.ExtrudeGeometry(sideShape, {
-      depth: 1.46,
+      depth: 1.44,
       bevelEnabled: true,
       bevelThickness: 0.09,
       bevelSize: 0.07,
-      bevelSegments: 2,
+      bevelSegments: 3,
     })
   );
-  bodyExtrude.translate(0, 0, -0.73);
+  bodyExtrude.translate(0, 0, -0.72);
   bodyExtrude.rotateY(-Math.PI / 2);
   const bodyMesh = new THREE.Mesh(bodyExtrude, paintMat);
   bodyMesh.castShadow = true;
   bodyMesh.receiveShadow = true;
   chassisGroup.add(bodyMesh);
 
-  // Side aero intake pods (distinct dune-buggy silhouette)
-  const podGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.42, 1.85));
+  // Sculpted side aero intake pods with dark mesh vents
   [-0.92, 0.92].forEach((px) => {
-    const pod = new THREE.Mesh(podGeo, accentMat);
+    const pod = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.4, 1.85)), accentMat);
     pod.position.set(px, 1.08, 0.16);
     pod.castShadow = true;
     chassisGroup.add(pod);
+    const intake = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 0.24, 0.12)), seatMat);
+    intake.position.set(px, 1.08, -0.76);
+    chassisGroup.add(intake);
   });
 
-  // Racing hood stripe
-  const hoodStripeGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.08, 1.38));
-  const hoodStripe = new THREE.Mesh(hoodStripeGeo, accentMat);
+  // Hood stripe + recessed scoop louver
+  const hoodStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.36, 0.06, 1.38)), accentMat);
   hoodStripe.position.set(0, 1.36, -1.32);
   hoodStripe.rotation.x = 0.25;
   chassisGroup.add(hoodStripe);
 
-  // 3. Tubular Open-Cockpit Roll Cage (TubeGeometry)
-  const cageRailOffset = 0.72;
-  [-cageRailOffset, cageRailOffset].forEach((sx) => {
+  // 3. Tubular Open-Cockpit Roll Cage (TubeGeometry) + side nerf bars
+  [-0.72, 0.72].forEach((sx) => {
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(sx * 0.75, 1.28, -1.25), // Front shock tower
-      new THREE.Vector3(sx, 1.46, -0.58), // A-pillar base
-      new THREE.Vector3(sx * 0.9, 2.26, -0.05), // Roof front
-      new THREE.Vector3(sx * 0.9, 2.24, 0.78), // Roof rear
-      new THREE.Vector3(sx * 0.85, 1.46, 1.56), // Rear engine brace
+      new THREE.Vector3(sx * 0.74, 1.24, -1.28),
+      new THREE.Vector3(sx, 1.46, -0.58),
+      new THREE.Vector3(sx * 0.9, 2.26, -0.05),
+      new THREE.Vector3(sx * 0.9, 2.24, 0.78),
+      new THREE.Vector3(sx * 0.85, 1.46, 1.56),
     ]);
-    const railGeo = trackGeo(new THREE.TubeGeometry(curve, 20, 0.068, 8, false));
-    const rail = new THREE.Mesh(railGeo, cageMat);
+    const rail = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(curve, 22, 0.064, 8, false)), cageMat);
     rail.castShadow = true;
     chassisGroup.add(rail);
+
+    // Diagonal side door intrusion bar
+    const doorBar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 1.15, 8)), cageMat);
+    doorBar.position.set(sx * 0.98, 1.36, 0.16);
+    doorBar.rotation.x = Math.PI / 2 - 0.18;
+    chassisGroup.add(doorBar);
   });
 
-  // Cross-braces & roof panel
-  const crossBarGeo = trackGeo(new THREE.CylinderGeometry(0.062, 0.062, 1.36, 8));
+  const crossBarGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.06, 1.36, 8));
   crossBarGeo.rotateZ(Math.PI / 2);
   [
     [0, 2.25, -0.05],
@@ -230,16 +281,41 @@ export function createDuneBuggy(
     chassisGroup.add(bar);
   });
 
-  // Sleek painted roof sun-visor scoop
-  const roofGeo = trackGeo(new THREE.BoxGeometry(1.36, 0.08, 0.94));
-  const roofPanel = new THREE.Mesh(roofGeo, paintMat);
+  // Painted roof panel with aero ridges
+  const roofPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.36, 0.075, 0.94)), paintMat);
   roofPanel.position.set(0, 2.29, 0.36);
   roofPanel.castShadow = true;
   chassisGroup.add(roofPanel);
 
-  // 4. Open Cockpit Interior: Dual Racing Bucket Seats + Steering Wheel
+  // Side aero mirrors & license plate
+  addSideMirrors(chassisGroup, trackGeo, cageMat, cageMat, mirrorGlassMat, {
+    x: 0.76,
+    y: 1.58,
+    z: -0.44,
+    scale: 0.85,
+  });
+  addLicensePlates(
+    chassisGroup,
+    trackGeo,
+    trackMat,
+    cageMat,
+    'BAJA-07',
+    {
+      frontZ: -2.18,
+      frontY: 0.96,
+      rearZ: 2.08,
+      rearY: 1.38,
+      width: 0.46,
+      height: 0.2,
+      stripeHex: '#ea580c',
+    },
+    trackTex
+  );
+
+  // 4. Detailed Open Cockpit: Bucket Seats w/ Bolsters & Harness, Dash Console, Steering Wheel, Shifter
   const seatBaseGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.14, 0.48));
-  const seatBackGeo = trackGeo(new THREE.BoxGeometry(0.44, 0.74, 0.14));
+  const seatBackGeo = trackGeo(new THREE.BoxGeometry(0.44, 0.74, 0.12));
+  const harnessGeo = trackGeo(new THREE.BoxGeometry(0.065, 0.62, 0.04));
   [-0.36, 0.36].forEach((sx) => {
     const base = new THREE.Mesh(seatBaseGeo, seatMat);
     base.position.set(sx, 1.0, 0.16);
@@ -251,50 +327,74 @@ export function createDuneBuggy(
     back.castShadow = true;
     chassisGroup.add(back);
 
-    const headrest = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.28, 0.16, 0.14)),
-      accentMat
-    );
+    const headrest = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 0.16, 0.13)), accentMat);
     headrest.position.set(sx, 1.78, 0.5);
     headrest.rotation.x = -0.22;
     chassisGroup.add(headrest);
+
+    [-0.1, 0.1].forEach((hx) => {
+      const strap = new THREE.Mesh(harnessGeo, accentMat);
+      strap.position.set(sx + hx, 1.42, 0.35);
+      strap.rotation.x = -0.22;
+      chassisGroup.add(strap);
+    });
   });
 
-  // Steering wheel & column
-  const colGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.46, 8));
-  colGeo.rotateX(Math.PI / 2 - 0.32);
-  const col = new THREE.Mesh(colGeo, cageMat);
+  // Dashboard cowl + glowing telemetry screen + center shifter
+  const dash = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.2, 0.34)), seatMat);
+  dash.position.set(0, 1.44, -0.5);
+  chassisGroup.add(dash);
+  const screen = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.1, 0.04)), dashScreenMat);
+  screen.position.set(-0.36, 1.48, -0.32);
+  screen.rotation.x = -0.28;
+  chassisGroup.add(screen);
+
+  const shifterRod = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 8)), chromeMat);
+  shifterRod.position.set(0, 1.24, -0.02);
+  chassisGroup.add(shifterRod);
+  const knob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.048, 10, 8)), accentMat);
+  knob.position.set(0, 1.44, -0.02);
+  chassisGroup.add(knob);
+
+  const col = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.44, 8)).rotateX(Math.PI / 2 - 0.32), cageMat);
   col.position.set(-0.36, 1.38, -0.34);
   chassisGroup.add(col);
-
-  const steerGeo = trackGeo(new THREE.TorusGeometry(0.16, 0.028, 8, 16));
-  const steerWheel = new THREE.Mesh(steerGeo, seatMat);
+  const steerWheel = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.155, 0.026, 8, 18)), seatMat);
   steerWheel.position.set(-0.36, 1.46, -0.14);
   steerWheel.rotation.x = -0.32;
   chassisGroup.add(steerWheel);
 
-  // 5. Exposed Mid-Rear Engine Block, Chrome Exhaust & Rear Wing
-  const engineBlockGeo = trackGeo(new THREE.BoxGeometry(0.82, 0.52, 0.88));
-  const engineBlock = new THREE.Mesh(engineBlockGeo, cageMat);
+  // 5. Exposed Mid-Rear V-Engine with Finned Heads, Velocity Stacks, Exhaust Headers & Wing
+  const engineBlock = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.84, 0.5, 0.9)), cageMat);
   engineBlock.position.set(0, 1.36, 1.36);
   engineBlock.castShadow = true;
   chassisGroup.add(engineBlock);
 
-  const valveGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.18, 0.72));
   [-0.32, 0.32].forEach((vx) => {
-    const valve = new THREE.Mesh(valveGeo, paintMat);
+    const valve = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.16, 0.74)), paintMat);
     valve.position.set(vx, 1.56, 1.36);
     valve.rotation.z = vx > 0 ? -0.45 : 0.45;
     chassisGroup.add(valve);
   });
 
-  const filterGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.24, 14));
-  const airFilter = new THREE.Mesh(filterGeo, chromeMat);
-  airFilter.position.set(0, 1.72, 1.24);
-  chassisGroup.add(airFilter);
+  // Twin velocity-stack intakes on top of engine
+  const stackGeo = trackGeo(new THREE.CylinderGeometry(0.085, 0.06, 0.22, 12));
+  [-0.18, 0.18].forEach((ix) => {
+    [-0.14, 0.14].forEach((iz) => {
+      const s = new THREE.Mesh(stackGeo, chromeMat);
+      s.position.set(ix, 1.72, 1.3 + iz);
+      chassisGroup.add(s);
+    });
+  });
+
+  // Rear cooling radiator screen
+  const rad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.42, 0.12)), seatMat);
+  rad.position.set(0, 1.72, 0.9);
+  rad.rotation.x = -0.25;
+  chassisGroup.add(rad);
 
   // Twin upswept exhaust stingers
-  const pipeGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.08, 0.96, 10));
+  const pipeGeo = trackGeo(new THREE.CylinderGeometry(0.062, 0.078, 0.98, 12));
   [-0.44, 0.44].forEach((ex) => {
     const pipe = new THREE.Mesh(pipeGeo, chromeMat);
     pipe.position.set(ex, 1.58, 1.98);
@@ -304,32 +404,28 @@ export function createDuneBuggy(
   });
 
   // High-mount Rear Wing Spoiler
-  const wingStrutGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.78, 0.28));
   [-0.56, 0.56].forEach((wx) => {
-    const strut = new THREE.Mesh(wingStrutGeo, cageMat);
+    const strut = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.075, 0.78, 0.28)), cageMat);
     strut.position.set(wx, 1.92, 1.82);
     strut.rotation.x = 0.18;
     strut.castShadow = true;
     chassisGroup.add(strut);
   });
-
-  const wingBladeGeo = trackGeo(new THREE.BoxGeometry(1.98, 0.08, 0.48));
-  const wingBlade = new THREE.Mesh(wingBladeGeo, paintMat);
+  const wingBlade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.98, 0.075, 0.48)), paintMat);
   wingBlade.position.set(0, 2.34, 1.92);
   wingBlade.rotation.x = 0.18;
   wingBlade.castShadow = true;
   chassisGroup.add(wingBlade);
-
-  const endplateGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.34, 0.58));
   [-1.0, 1.0].forEach((ex) => {
-    const ep = new THREE.Mesh(endplateGeo, accentMat);
+    const ep = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.34, 0.58)), accentMat);
     ep.position.set(ex, 2.34, 1.92);
     chassisGroup.add(ep);
   });
 
-  // 6. Long-Travel Suspension A-Arms & Coilover Struts
-  const armGeo = trackGeo(new THREE.BoxGeometry(0.95, 0.09, 0.2));
-  const strutGeo = trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 0.82, 10));
+  // 6. Double-Wishbone Suspension A-Arms + Helical Coilover Struts + Reservoirs
+  const armGeo = trackGeo(new THREE.BoxGeometry(0.95, 0.07, 0.14));
+  const shaftGeo = trackGeo(new THREE.CylinderGeometry(0.048, 0.048, 0.88, 10));
+  const springGeo = trackGeo(createCoilSpringGeo(0.09, 0.64, 6, 0.02, 38));
   const cornerSpecs: [number, number][] = [
     [-1.12, -1.68],
     [1.12, -1.68],
@@ -337,49 +433,51 @@ export function createDuneBuggy(
     [1.12, 1.62],
   ];
   cornerSpecs.forEach(([sx, sz]) => {
-    const arm = new THREE.Mesh(armGeo, cageMat);
-    arm.position.set(sx, 0.78, sz);
-    chassisGroup.add(arm);
+    const lowerArm = new THREE.Mesh(armGeo, cageMat);
+    lowerArm.position.set(sx, 0.72, sz);
+    chassisGroup.add(lowerArm);
 
-    const strut = new THREE.Mesh(strutGeo, accentMat);
-    strut.position.set(sx * 0.88, 1.15, sz);
-    strut.rotation.z = sx > 0 ? 0.38 : -0.38;
-    chassisGroup.add(strut);
+    const upperArm = new THREE.Mesh(armGeo, cageMat);
+    upperArm.position.set(sx * 0.9, 1.02, sz);
+    upperArm.scale.set(0.84, 0.85, 0.82);
+    chassisGroup.add(upperArm);
+
+    const cg = new THREE.Group();
+    cg.position.set(sx * 0.86, 1.18, sz);
+    cg.rotation.z = sx > 0 ? 0.36 : -0.36;
+    cg.add(new THREE.Mesh(shaftGeo, chromeMat));
+    cg.add(new THREE.Mesh(springGeo, accentMat));
+    chassisGroup.add(cg);
   });
 
-  // 7. Desert LED Light Bar, Twin Rally Lamps & Rear Brake Bar
-  const lightBarBody = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.18, 0.14, 0.18)),
-    cageMat
-  );
+  // 7. Desert LED Light Bar (segmented diodes), Bezel Rally Lamps & Rear Brake Bar
+  const lightBarBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.14, 0.18)), cageMat);
   lightBarBody.position.set(0, 2.36, -0.14);
   chassisGroup.add(lightBarBody);
+  const diodeGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.08, 0.06));
+  [-0.44, -0.22, 0, 0.22, 0.44].forEach((dx) => {
+    const diode = new THREE.Mesh(diodeGeo, headlightMat);
+    diode.position.set(dx, 2.36, -0.23);
+    chassisGroup.add(diode);
+  });
 
-  const lightBarLens = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.08, 0.09, 0.06)),
-    headlightMat
-  );
-  lightBarLens.position.set(0, 2.36, -0.23);
-  chassisGroup.add(lightBarLens);
-
-  const rallyLampGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12));
-  rallyLampGeo.rotateX(Math.PI / 2);
+  const bezelGeo = trackGeo(new THREE.CylinderGeometry(0.19, 0.17, 0.16, 14)).rotateX(Math.PI / 2);
+  const rallyLampGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.12, 14)).rotateX(Math.PI / 2);
   [-0.48, 0.48].forEach((hx) => {
+    const bezel = new THREE.Mesh(bezelGeo, cageMat);
+    bezel.position.set(hx, 1.14, -2.02);
+    chassisGroup.add(bezel);
     const lamp = new THREE.Mesh(rallyLampGeo, headlightMat);
-    lamp.position.set(hx, 1.12, -2.06);
+    lamp.position.set(hx, 1.14, -2.08);
     chassisGroup.add(lamp);
   });
 
-  const rearBar = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.24, 0.12, 0.08)),
-    taillightMat
-  );
+  const rearBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.26, 0.11, 0.08)), taillightMat);
   rearBar.position.set(0, 1.56, 2.02);
   chassisGroup.add(rearBar);
 
-  // 8. Flexible Desert Safety Whip Antenna & Fluttering Pennant
-  const whipGeo = trackGeo(new THREE.CylinderGeometry(0.018, 0.028, 2.35, 6));
-  const whip = new THREE.Mesh(whipGeo, chromeMat);
+  // 8. Safety Whip Antenna & Fluttering Pennant
+  const whip = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.028, 2.35, 6)), chromeMat);
   whip.position.set(0.76, 2.65, 1.62);
   whip.rotation.x = 0.08;
   chassisGroup.add(whip);
@@ -400,36 +498,29 @@ export function createDuneBuggy(
   );
   const flagPivot = new THREE.Group();
   flagPivot.position.set(0.76, 3.6, 1.72);
-  const flagMesh = new THREE.Mesh(flagGeo, flagMat);
-  flagPivot.add(flagMesh);
+  flagPivot.add(new THREE.Mesh(flagGeo, flagMat));
   chassisGroup.add(flagPivot);
 
-  // 9. Staggered Open-Wheel Baja Beadlock Tires (narrower front, chunky wide rear!)
+  // 9. Staggered Lathe-Profile Baja Beadlock Wheels + Ventilated Brake Discs
   const wheelRadius = 0.78;
-  const frontTireGeo = trackGeo(new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.52, 22));
-  frontTireGeo.rotateZ(Math.PI / 2);
-  const rearTireGeo = trackGeo(new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.82, 22));
-  rearTireGeo.rotateZ(Math.PI / 2);
-
-  const frontRimGeo = trackGeo(new THREE.CylinderGeometry(0.46, 0.46, 0.56, 16));
-  frontRimGeo.rotateZ(Math.PI / 2);
-  const rearRimGeo = trackGeo(new THREE.CylinderGeometry(0.48, 0.48, 0.86, 16));
-  rearRimGeo.rotateZ(Math.PI / 2);
-
-  const beadRingGeo = trackGeo(new THREE.TorusGeometry(0.46, 0.045, 6, 18));
-  beadRingGeo.rotateY(Math.PI / 2);
-
-  const hubGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.18, 0.9, 10));
-  hubGeo.rotateZ(Math.PI / 2);
+  const frontW = 0.52;
+  const rearW = 0.82;
+  const rimR = 0.45;
+  const frontTireGeo = trackGeo(createTireProfileGeo(wheelRadius, rimR, frontW, 26));
+  const rearTireGeo = trackGeo(createTireProfileGeo(wheelRadius, rimR, rearW, 26));
 
   const buildWheel = (
     x: number,
     z: number,
     isRear: boolean
   ): { pivot: THREE.Group; spinner: THREE.Group } => {
+    const sideSign: 1 | -1 = x >= 0 ? 1 : -1;
+    const width = isRear ? rearW : frontW;
     const pivot = new THREE.Group();
     pivot.position.set(x, wheelRadius, z);
     root.add(pivot);
+
+    addBrakeAssembly(pivot, trackGeo, rotorMat, caliperMat, { sideSign, rimR, tireWidth: width });
 
     const spinner = new THREE.Group();
     pivot.add(spinner);
@@ -439,19 +530,18 @@ export function createDuneBuggy(
     tire.receiveShadow = true;
     spinner.add(tire);
 
-    const rim = new THREE.Mesh(isRear ? rearRimGeo : frontRimGeo, cageMat);
-    spinner.add(rim);
-
-    const beadOffset = (isRear ? 0.43 : 0.28) * (x > 0 ? 1 : -1);
-    const ring = new THREE.Mesh(beadRingGeo, accentMat);
-    ring.position.x = beadOffset;
-    spinner.add(ring);
-
-    const hub = new THREE.Mesh(hubGeo, chromeMat);
-    hub.scale.y = 1;
-    hub.scale.z = 1;
-    hub.scale.x = isRear ? 1.0 : 0.68;
-    spinner.add(hub);
+    populateAlloyRim(spinner, trackGeo, {
+      sideSign,
+      rimR,
+      tireWidth: width,
+      spokeCount: 6,
+      barrelMat: cageMat,
+      spokeMat: cageMat,
+      lipMat: accentMat,
+      hubMat: chromeMat,
+      lugMat: chromeMat,
+      beadlockRing: true,
+    });
 
     return { pivot, spinner };
   };
@@ -505,15 +595,16 @@ export function createDuneBuggy(
     setLightsNightMode: (isNight: boolean) => {
       headlightMat.emissiveIntensity = isNight ? 2.8 : 1.0;
       taillightMat.emissiveIntensity = isNight ? 1.8 : 0.85;
+      dashScreenMat.emissiveIntensity = isNight ? 1.15 : 0.5;
     },
     updateExtras: (elapsed: number, speed: number) => {
-      // Flutter whip flag faster as buggy speeds up
       const flutter = Math.sin(elapsed * (6 + Math.abs(speed) * 0.45)) * (0.14 + Math.min(0.28, Math.abs(speed) * 0.01));
       flagPivot.rotation.y = flutter;
     },
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
+      localTextures.forEach((t) => t.dispose());
     },
   };
 }
