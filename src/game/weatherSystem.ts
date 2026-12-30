@@ -47,13 +47,14 @@ export function createWeatherSystem(isSoftwareGl: boolean): WeatherSystem {
   group.renderOrder = 4;
 
   const rainCount = isSoftwareGl ? 320 : 900;
-  const snowCount = isSoftwareGl ? 240 : 650;
-  const dustCount = isSoftwareGl ? 180 : 480;
+  const snowCount = isSoftwareGl ? 260 : 700;
+  const dustCount = isSoftwareGl ? 420 : 1150;
   const moteCount = isSoftwareGl ? 48 : 110;
 
   const boxW = 58;
   const boxH = 24;
-  const dustH = 11;
+  const dustBoxW = 46;
+  const dustH = 7.5;
 
   const wrap = (val: number, center: number, span: number): number => {
     const min = center - span * 0.5;
@@ -98,7 +99,7 @@ export function createWeatherSystem(isSoftwareGl: boolean): WeatherSystem {
   const snowMat = new THREE.PointsMaterial({
     map: snowTex,
     color: 0xffffff,
-    size: 0.56,
+    size: 0.34,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -109,22 +110,22 @@ export function createWeatherSystem(isSoftwareGl: boolean): WeatherSystem {
   snowPoints.visible = false;
   group.add(snowPoints);
 
-  // --- 3. Blowing Canyon Dust / Sand Motes (Points, single draw call) ---
-  const dustTex = createSoftDotTexture('rgba(226,162,102,0.72)', 'rgba(198,128,74,0.34)');
+  // --- 3. Fine Wind-Blown Canyon Sand Grains (Points, single draw call) ---
+  const dustTex = createSoftDotTexture('rgba(246,204,148,1.0)', 'rgba(218,162,102,0.52)');
   const dustPositions = new Float32Array(dustCount * 3);
   const dustPhase = new Float32Array(dustCount);
   for (let i = 0; i < dustCount; i++) {
-    dustPositions[i * 3] = (Math.random() - 0.5) * boxW;
-    dustPositions[i * 3 + 1] = 0.4 + Math.random() * dustH;
-    dustPositions[i * 3 + 2] = (Math.random() - 0.5) * boxW;
+    dustPositions[i * 3] = (Math.random() - 0.5) * dustBoxW;
+    dustPositions[i * 3 + 1] = 0.25 + Math.random() * dustH;
+    dustPositions[i * 3 + 2] = (Math.random() - 0.5) * dustBoxW;
     dustPhase[i] = Math.random() * Math.PI * 2;
   }
   const dustGeo = new THREE.BufferGeometry();
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
   const dustMat = new THREE.PointsMaterial({
     map: dustTex,
-    color: 0xe8a46a,
-    size: 1.9,
+    color: 0xebb980,
+    size: 0.14,
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -174,8 +175,8 @@ export function createWeatherSystem(isSoftwareGl: boolean): WeatherSystem {
       const fade = Math.min(1, safeDt * 3.0);
 
       const targetRain = state.active === 'rain' ? (timeOfDay === 'starlight' ? 0.5 : 0.62) : 0;
-      const targetSnow = state.active === 'snow' ? 0.92 : 0;
-      const targetDust = state.active === 'dust' ? 0.56 : 0;
+      const targetSnow = state.active === 'snow' ? 0.88 : 0;
+      const targetDust = state.active === 'dust' ? (timeOfDay === 'starlight' ? 0.46 : 0.72) : 0;
       const targetMote =
         state.active === 'clear' ? (timeOfDay === 'starlight' ? 0.78 : 0.36) : 0;
 
@@ -254,27 +255,27 @@ export function createWeatherSystem(isSoftwareGl: boolean): WeatherSystem {
         attr.needsUpdate = true;
       }
 
-      // 3. Update Canyon Dust / Sand Motes
+      // 3. Update Fine Wind-Blown Canyon Sand Grains
       dustPoints.visible = dustOpacity > 0.01;
       if (dustPoints.visible) {
         dustMat.opacity = dustOpacity;
-        dustMat.color.setHex(timeOfDay === 'starlight' ? 0x9b7052 : 0xe4a36b);
-        const blowX = 9.5 * state.windStrength;
-        const blowZ = 3.6 * state.windStrength;
-        const minY = anchorY - 0.8;
+        dustMat.color.setHex(timeOfDay === 'starlight' ? 0xa67c5c : 0xebb980);
+        const blowX = 11.5 * state.windStrength;
+        const blowZ = 4.2 * state.windStrength;
+        const minY = anchorY - 0.3;
         const attr = dustGeo.getAttribute('position') as THREE.BufferAttribute;
 
         for (let i = 0; i < dustCount; i++) {
           const idx3 = i * 3;
           const ph = dustPhase[i];
-          let x = dustPositions[idx3] + (blowX + Math.sin(elapsed * 0.8 + ph) * 1.5) * safeDt;
-          let y = dustPositions[idx3 + 1] + Math.sin(elapsed * 1.6 + ph) * 0.55 * safeDt;
+          let x = dustPositions[idx3] + (blowX + Math.sin(elapsed * 1.4 + ph) * 1.6) * safeDt;
+          let y = dustPositions[idx3 + 1] + Math.sin(elapsed * 2.1 + ph) * 0.45 * safeDt;
           let z = dustPositions[idx3 + 2] + blowZ * safeDt;
 
-          x = wrap(x, anchorX, boxW);
-          z = wrap(z, anchorZ, boxW);
+          x = wrap(x, anchorX, dustBoxW);
+          z = wrap(z, anchorZ, dustBoxW);
           if (y < minY) y = minY + dustH;
-          else if (y > minY + dustH) y = minY + 0.5;
+          else if (y > minY + dustH) y = minY + 0.25;
 
           dustPositions[idx3] = x;
           dustPositions[idx3 + 1] = y;
@@ -314,8 +315,8 @@ export function createWeatherSystem(isSoftwareGl: boolean): WeatherSystem {
     },
     snapTo: (state, timeOfDay) => {
       rainOpacity = state.active === 'rain' ? (timeOfDay === 'starlight' ? 0.5 : 0.62) : 0;
-      snowOpacity = state.active === 'snow' ? 0.92 : 0;
-      dustOpacity = state.active === 'dust' ? 0.56 : 0;
+      snowOpacity = state.active === 'snow' ? 0.88 : 0;
+      dustOpacity = state.active === 'dust' ? (timeOfDay === 'starlight' ? 0.46 : 0.72) : 0;
       moteOpacity = state.active === 'clear' ? (timeOfDay === 'starlight' ? 0.78 : 0.36) : 0;
       rainMat.opacity = rainOpacity;
       rainLines.visible = rainOpacity > 0.01;
