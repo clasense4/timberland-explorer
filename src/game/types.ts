@@ -249,6 +249,10 @@ export interface HudSnapshot {
   records: PlayerRecords;
   recordToast?: string;
   fps: number;
+  dirtLevel: number;
+  dirtLabel: string;
+  dirtCssHex: string;
+  headlightsOn: boolean;
 }
 
 export interface GraphicsSettings {

@@ -24,6 +24,7 @@ import {
   type TruckColorId,
   type VehicleType,
 } from './game/types';
+import type { HeadlightMode } from './game/vehicleRealism';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -38,6 +39,14 @@ export default function App() {
     if (raw === 'crown' || raw === 'flag' || raw === 'siren' || raw === 'none') return raw;
     return 'none';
   });
+  const [headlightMode, setHeadlightMode] = useState<HeadlightMode>(() => {
+    if (typeof window === 'undefined') return 'auto';
+    const raw = window.localStorage.getItem('timberland:headlightMode');
+    if (raw === 'auto' || raw === 'on' || raw === 'off') return raw;
+    return 'auto';
+  });
+  const headlightModeRef = useRef<HeadlightMode>(headlightMode);
+  headlightModeRef.current = headlightMode;
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('morning');
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [muted, setMuted] = useState(false);
@@ -132,6 +141,10 @@ export default function App() {
       totalStarsLifetime: 0,
     },
     fps: 0,
+    dirtLevel: 0,
+    dirtLabel: 'Mud',
+    dirtCssHex: '#7c5a3c',
+    headlightsOn: false,
   });
 
   useEffect(() => {
@@ -153,6 +166,7 @@ export default function App() {
     engine.setSfxVolume(sfxVolume);
     engine.setCompanionsEnabled(companionsEnabled);
     engine.setRoofTopper(roofTopper);
+    engine.setHeadlightMode(headlightModeRef.current);
     engine.setGraphicsSettings(graphicsSettings);
     engine.audio.setMusicTrack(musicTrack);
     engine.audio.setMuted(muted);
@@ -204,6 +218,15 @@ export default function App() {
         if (code === 'KeyH') engine.honk();
         if (code === 'KeyR') engine.resetTruck();
         if (code === 'KeyG') engine.toggleHelperMode();
+        if (code === 'KeyL') {
+          const nextMode = engine.cycleHeadlightMode();
+          setHeadlightMode(nextMode);
+          try {
+            window.localStorage.setItem('timberland:headlightMode', nextMode);
+          } catch {
+            // Ignore storage errors
+          }
+        }
         if (code === 'KeyP') {
           setBigMapOpen(false);
           engine.togglePhotoMode();
@@ -263,6 +286,20 @@ export default function App() {
     } catch {
       // Ignore storage errors
     }
+  }, []);
+
+  const handleSelectHeadlightMode = useCallback((mode: HeadlightMode) => {
+    setHeadlightMode(mode);
+    engineRef.current?.setHeadlightMode(mode);
+    try {
+      window.localStorage.setItem('timberland:headlightMode', mode);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleWashVehicle = useCallback(() => {
+    engineRef.current?.washVehicle();
   }, []);
 
   const handleEmote = useCallback((emote: EmoteId) => {
@@ -449,6 +486,7 @@ export default function App() {
         vehicleType={vehicleType}
         truckColor={truckColor}
         roofTopper={roofTopper}
+        headlightMode={headlightMode}
         timeOfDay={timeOfDay}
         cameraMode={cameraMode}
         muted={muted}
@@ -473,6 +511,8 @@ export default function App() {
         onSelectVehicle={handleSelectVehicle}
         onSelectColor={handleSelectColor}
         onSelectTopper={handleSelectTopper}
+        onSelectHeadlightMode={handleSelectHeadlightMode}
+        onWashVehicle={handleWashVehicle}
         onEmote={handleEmote}
         onSelectTimeOfDay={handleSelectTime}
         onSelectCamera={handleSelectCamera}

@@ -58,6 +58,16 @@ import {
 } from './types';
 import { createNpcTrafficRig } from './npcVehicles';
 import { createWorldProps } from './worldProps';
+import { setVehicleDirtUniforms } from './dirtShader';
+import { createHeadlightBeamRig, type HeadlightBeamRig } from './headlightBeams';
+import {
+  computeVehicleLightState,
+  cycleHeadlightMode as cycleHeadlightModeUtil,
+  resolveBiomeDirt,
+  stepDirtAccumulation,
+  type HeadlightMode,
+} from './vehicleRealism';
+import { TRUCK_COLORS } from './types';
 
 const TOPPER_ANCHORS: Record<VehicleType, { y: number; z: number; scale: number }> = {
   truck: { y: 4.02, z: -0.35, scale: 1.0 },
@@ -72,6 +82,15 @@ const EXHAUST_ANCHORS: Record<VehicleType, { x: number; y: number; z: number }> 
   crawler: { x: 0.58, y: 1.05, z: 2.68 },
   rally: { x: 0.5, y: 0.62, z: 2.66 },
 };
+
+const HEADLIGHT_ANCHORS: Record<VehicleType, { halfW: number; y: number; zFront: number }> = {
+  truck: { halfW: 0.9, y: 1.98, zFront: -2.52 },
+  buggy: { halfW: 0.48, y: 1.14, zFront: -2.14 },
+  crawler: { halfW: 0.78, y: 2.06, zFront: -2.42 },
+  rally: { halfW: 0.78, y: 1.04, zFront: -2.42 },
+};
+
+const _hoodEyeWorld = new THREE.Vector3();
 
 interface ActiveEmote {
   sprite: THREE.Sprite;
@@ -655,6 +674,14 @@ export class MonsterTruckGameEngine {
   private truckColor: TruckColorId = 'crimson';
   private roofTopper: RoofTopperId = 'none';
   private localTopperRig: RoofTopperRig | null = null;
+  private headlightBeams: HeadlightBeamRig;
+  private headlightMode: HeadlightMode = 'auto';
+  private headlightsOn = false;
+  private dirtLevel = 0;
+  private dirtWetness = 0;
+  private dirtLabel = 'Mud';
+  private dirtCssHex = '#7c5a3c';
+  private wiperTimer = 0;
   private exhaustGroup: THREE.Group;
   private exhaustOuterGeo: THREE.BufferGeometry;
   private exhaustInnerGeo: THREE.BufferGeometry;
@@ -851,6 +878,8 @@ export class MonsterTruckGameEngine {
     this.prevRearGroundY = this.pos.y;
     this.truck.root.position.copy(this.pos);
     this.scene.add(this.truck.root);
+    this.headlightBeams = createHeadlightBeamRig(this.isSoftwareGl);
+    this.attachHeadlightBeams();
 
     // Exhaust turbo flame cones attached to chassisGroup rear
     this.exhaustGroup = new THREE.Group();
@@ -1423,6 +1452,7 @@ export class MonsterTruckGameEngine {
       this.localTopperRig = null;
     }
     this.exhaustGroup.parent?.remove(this.exhaustGroup);
+    this.headlightBeams.group.parent?.remove(this.headlightBeams.group);
 
     this.scene.remove(this.truck.root);
     this.truck.dispose();
@@ -1434,6 +1464,8 @@ export class MonsterTruckGameEngine {
     this.scene.add(this.truck.root);
     this.attachExhaustFlames();
     this.attachLocalTopper();
+    this.attachHeadlightBeams();
+    this.truck.setCockpitVisible?.(this.cameraMode === 'hood');
 
     // Subtle hop so the vehicle swap feels tactile
     this.chassisBounceVel = 2.2;
@@ -1442,6 +1474,33 @@ export class MonsterTruckGameEngine {
       this.updateCamera(1);
     }
     this.network.sendCustomize(this.vehicleType, this.truckColor, undefined, this.roofTopper);
+    this.emitHud();
+  }
+
+  private attachHeadlightBeams(): void {
+    const a = HEADLIGHT_ANCHORS[this.vehicleType];
+    this.headlightBeams.setSpread(a.halfW, a.y, a.zFront);
+    this.truck.root.add(this.headlightBeams.group);
+  }
+
+  public setHeadlightMode(mode: HeadlightMode): void {
+    this.headlightMode = mode;
+    this.headlightsOn =
+      mode === 'on' || (mode === 'auto' && (this.timeOfDay === 'starlight' || this.timeOfDay === 'sunset'));
+    this.emitHud();
+  }
+
+  public cycleHeadlightMode(): HeadlightMode {
+    const next = cycleHeadlightModeUtil(this.headlightMode);
+    this.setHeadlightMode(next);
+    return next;
+  }
+
+  public washVehicle(): void {
+    this.dirtLevel = 0;
+    this.dirtWetness = 0.68;
+    this.wiperTimer = Math.max(this.wiperTimer, 1.8);
+    setVehicleDirtUniforms(0, 0.4, 0.3, 0.2, 0.68);
     this.emitHud();
   }
 
@@ -1638,10 +1697,12 @@ export class MonsterTruckGameEngine {
 
   public setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
+    this.truck.setCockpitVisible?.(mode === 'hood');
     this.recenterCamera();
     if (mode === 'hood') {
       this.updateCamera(1);
     }
+    this.emitHud();
   }
 
   public setMusicTrack(track: MusicTrackId): void {
@@ -3421,22 +3482,25 @@ export class MonsterTruckGameEngine {
     _forwardVec.set(-sinY, 0, -cosY);
 
     if (this.cameraMode === 'hood') {
-      const truckSin = Math.sin(this.yaw);
-      const truckCos = Math.cos(this.yaw);
+      this.truck.root.updateMatrixWorld(true);
       const spec = VEHICLE_SPECS[this.vehicleType];
-      const hoodH = spec.hoodHeight;
-      const hoodFwd = spec.hoodForward;
-      // Lift slightly with nose pitch so climbing slopes or landing never dips into the hood
-      const pitchLift = Math.sin(this.pitchAngle) * hoodFwd;
-      _camDesired.set(
-        this.pos.x - truckSin * hoodFwd,
-        this.pos.y + hoodH + pitchLift,
-        this.pos.z - truckCos * hoodFwd
-      );
+      if (this.truck.cockpitEyeLocal) {
+        _hoodEyeWorld.copy(this.truck.cockpitEyeLocal).applyMatrix4(this.truck.chassisGroup.matrixWorld);
+        _camDesired.copy(_hoodEyeWorld);
+      } else {
+        const truckSin = Math.sin(this.yaw);
+        const truckCos = Math.cos(this.yaw);
+        const pitchLift = Math.sin(this.pitchAngle) * spec.hoodForward;
+        _camDesired.set(
+          this.pos.x - truckSin * spec.hoodForward,
+          this.pos.y + spec.hoodHeight + pitchLift,
+          this.pos.z - truckCos * spec.hoodForward
+        );
+      }
       _camLookTarget.set(
-        _camDesired.x + _forwardVec.x * 20.0,
-        _camDesired.y - 0.55 - Math.sin(this.orbitPitchOffset) * 8.0 + Math.sin(this.pitchAngle) * 14.0,
-        _camDesired.z + _forwardVec.z * 20.0
+        _camDesired.x + _forwardVec.x * 22.0,
+        _camDesired.y - 2.2 - Math.sin(this.orbitPitchOffset) * 8.0 + Math.sin(this.pitchAngle) * 18.0,
+        _camDesired.z + _forwardVec.z * 22.0
       );
     } else {
       const baseDist = (this.cameraMode === 'wide' ? 17.5 : 10.8) * this.orbitZoomScale;
@@ -3554,7 +3618,17 @@ export class MonsterTruckGameEngine {
       records: { ...this.records },
       recordToast: this.recordToast,
       fps: this.currentFps,
+      dirtLevel: this.dirtLevel,
+      dirtLabel: this.dirtLabel,
+      dirtCssHex: this.dirtCssHex,
+      headlightsOn: this.headlightsOn,
     });
+    if (typeof document !== 'undefined') {
+      document.body.dataset.dirt = this.dirtLevel.toFixed(2);
+      document.body.dataset.headlights = this.headlightsOn ? 'on' : 'off';
+      document.body.dataset.headlightMode = this.headlightMode;
+      document.body.dataset.camera = this.cameraMode;
+    }
   }
 
   private scheduleNextTick(): void {
@@ -3628,6 +3702,74 @@ export class MonsterTruckGameEngine {
       this.updatePhysics(dt);
       this.updateParticles(dt);
       this.truck.updateExtras?.(elapsed, this.speed);
+
+      // Update biome-matched dirt buildup & water wash-off
+      const biomeDirt = resolveBiomeDirt(this.mapId, {
+        forest: biomeWeights.wood,
+        canyon: biomeWeights.desert,
+        city: biomeWeights.city,
+        ice: biomeWeights.ice,
+      });
+      this.dirtLabel = biomeDirt.label;
+      this.dirtCssHex = biomeDirt.cssHex;
+      const dirtStep = stepDirtAccumulation({
+        dt,
+        speed: this.speed,
+        steerAbs: Math.abs(this.steerAngle),
+        groundedRatio: this.airborne ? 0 : 1,
+        inWater: this.wasInWater,
+        buildupRate: biomeDirt.buildupRate,
+        currentDirt: this.dirtLevel,
+        currentWetness: this.dirtWetness,
+      });
+      this.dirtLevel = dirtStep.dirt;
+      this.dirtWetness = dirtStep.wetness;
+      if (dirtStep.justSplashed) {
+        this.wiperTimer = Math.max(this.wiperTimer, 2.2);
+      } else if (this.wiperTimer > 0) {
+        this.wiperTimer = Math.max(0, this.wiperTimer - dt);
+      }
+      setVehicleDirtUniforms(
+        this.dirtLevel,
+        biomeDirt.r,
+        biomeDirt.g,
+        biomeDirt.b,
+        this.dirtWetness
+      );
+
+      // Update working headlights, volumetric beams, brake flare, reverse lamps & turn signals
+      const skyPreset = getSkyPreset(this.mapId, this.timeOfDay);
+      const lightState = computeVehicleLightState({
+        mode: this.headlightMode,
+        timeOfDay: this.timeOfDay,
+        isNight: skyPreset.isNight,
+        speed: this.speed,
+        backwardPressed: this.input.backward,
+        forwardPressed: this.input.forward,
+        steerAngle: this.steerAngle,
+        elapsed,
+      });
+      this.headlightsOn = lightState.headlightsOn;
+      this.truck.setLightSignals?.(lightState);
+      this.headlightBeams.setLightOutput(lightState, skyPreset.isNight);
+
+      // Update first-person cockpit gauge cluster, steering wheel & wipers when active
+      if (this.cameraMode === 'hood') {
+        const paint = TRUCK_COLORS.find((c) => c.id === this.truckColor) ?? TRUCK_COLORS[0];
+        this.truck.updateCockpit?.({
+          speedKmh: Math.round(Math.abs(this.speed) * 2.8),
+          rpm: Math.round(this.rpm),
+          gear: this.gear,
+          steerAngle: this.steerAngle,
+          lights: lightState,
+          dirtLevel: this.dirtLevel,
+          dirtCssHex: this.dirtCssHex,
+          wiperTimer: this.wiperTimer,
+          elapsed,
+          accentHex: paint.accentHex,
+        });
+      }
+
       this.worldProps.update(elapsed, dt, this.timeOfDay === 'starlight', this.helperMode);
       this.npcTraffic.update(
         dt,
@@ -3950,6 +4092,7 @@ export class MonsterTruckGameEngine {
     this.network.disconnect();
     this.clearRemotePlayers();
     this.audio.dispose();
+    this.headlightBeams.dispose();
     this.truck.dispose();
     this.npcTraffic.dispose();
     this.worldProps.dispose();

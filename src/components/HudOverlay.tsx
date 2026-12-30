@@ -9,8 +9,10 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  Droplets,
   Gamepad2,
   Globe2,
+  Lightbulb,
   Megaphone,
   Monitor,
   MoreVertical,
@@ -47,6 +49,7 @@ import {
   type TruckColorId,
   type VehicleType,
 } from '../game/types';
+import type { HeadlightMode } from '../game/vehicleRealism';
 import { BigMapModal } from './BigMapModal';
 import { MiniMapRadar } from './MiniMapRadar';
 import { MultiplayerModal } from './MultiplayerModal';
@@ -60,6 +63,7 @@ interface HudOverlayProps {
   vehicleType: VehicleType;
   truckColor: TruckColorId;
   roofTopper: RoofTopperId;
+  headlightMode: HeadlightMode;
   timeOfDay: TimeOfDay;
   cameraMode: CameraMode;
   muted: boolean;
@@ -84,6 +88,8 @@ interface HudOverlayProps {
   onSelectVehicle: (vehicleType: VehicleType) => void;
   onSelectColor: (color: TruckColorId) => void;
   onSelectTopper: (topper: RoofTopperId) => void;
+  onSelectHeadlightMode: (mode: HeadlightMode) => void;
+  onWashVehicle: () => void;
   onEmote: (emote: EmoteId) => void;
   onSelectTimeOfDay: (time: TimeOfDay) => void;
   onSelectCamera: (mode: CameraMode) => void;
@@ -282,6 +288,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   vehicleType,
   truckColor,
   roofTopper,
+  headlightMode,
   timeOfDay,
   cameraMode,
   muted,
@@ -306,6 +313,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onSelectVehicle,
   onSelectColor,
   onSelectTopper,
+  onSelectHeadlightMode,
+  onWashVehicle,
   onEmote,
   onSelectTimeOfDay,
   onSelectCamera,
@@ -1378,7 +1387,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                         })}
                       </div>
 
-                      <div className="flex shrink-0 flex-col items-center gap-2 xl:items-start xl:border-l xl:border-white/10 xl:pl-3">
+                      <div className="flex shrink-0 flex-col items-center gap-1.5 xl:items-start xl:border-l xl:border-white/10 xl:pl-3">
                         <div className="flex items-center gap-1.5">
                           <span className="mr-0.5 w-11 text-xs font-semibold text-stone-400 whitespace-nowrap">
                             Paint
@@ -1399,6 +1408,23 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                               />
                             );
                           })}
+                          <button
+                            type="button"
+                            onClick={onWashVehicle}
+                            disabled={hud.dirtLevel < 0.02}
+                            aria-label={`Wash vehicle (${hud.dirtLabel} ${Math.round(hud.dirtLevel * 100)}%)`}
+                            className={`ml-1.5 flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-sky-400 ${
+                              hud.dirtLevel >= 0.02
+                                ? 'border-sky-400/50 bg-sky-500/15 text-sky-100 hover:bg-sky-500/25'
+                                : 'cursor-default border-white/10 bg-white/5 text-stone-500'
+                            }`}
+                          >
+                            <Droplets className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>Wash</span>
+                            <span className="text-[10px] tabular-nums opacity-80">
+                              {Math.round(hud.dirtLevel * 100)}%
+                            </span>
+                          </button>
                         </div>
                         <div className="flex items-center gap-1">
                           <span className="mr-1 w-11 text-xs font-semibold text-stone-400 whitespace-nowrap">
@@ -1421,6 +1447,53 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                               </button>
                             );
                           })}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <span className="mr-1 w-11 text-xs font-semibold text-stone-400 whitespace-nowrap">
+                            Lights
+                          </span>
+                          {(['auto', 'on', 'off'] as const).map((mode) => {
+                            const active = headlightMode === mode;
+                            const label = mode === 'auto' ? 'Auto' : mode === 'on' ? 'On' : 'Off';
+                            return (
+                              <button
+                                key={mode}
+                                type="button"
+                                onClick={() => onSelectHeadlightMode(mode)}
+                                aria-label={`Headlights ${label}`}
+                                aria-pressed={active}
+                                className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                                  active
+                                    ? 'border-amber-300 bg-amber-400 text-stone-950'
+                                    : 'border-white/15 bg-white/8 text-stone-200 hover:bg-white/15'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                          <span className="ml-2 flex items-center gap-1 text-[11px] text-stone-400 whitespace-nowrap">
+                            <Lightbulb
+                              className={`h-3.5 w-3.5 shrink-0 ${
+                                hud.headlightsOn ? 'text-amber-300' : 'text-stone-600'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span
+                              className="h-1.5 w-10 overflow-hidden rounded-full bg-white/10"
+                              title={`${hud.dirtLabel} ${Math.round(hud.dirtLevel * 100)}%`}
+                              aria-hidden="true"
+                            >
+                              <span
+                                className="block h-full transition-all duration-300"
+                                style={{
+                                  width: `${Math.round(Math.min(1, hud.dirtLevel) * 100)}%`,
+                                  backgroundColor: hud.dirtCssHex,
+                                }}
+                              />
+                            </span>
+                            <span className="text-[10px] text-stone-400">{hud.dirtLabel}</span>
+                          </span>
                         </div>
                       </div>
                     </div>
