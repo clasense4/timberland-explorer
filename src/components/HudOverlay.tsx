@@ -8,6 +8,7 @@ import {
   Car,
   ChevronDown,
   ChevronUp,
+  CloudSun,
   Compass,
   Droplets,
   Gamepad2,
@@ -50,6 +51,7 @@ import {
   type VehicleType,
 } from '../game/types';
 import type { HeadlightMode } from '../game/vehicleRealism';
+import { WEATHER_OPTIONS, type WeatherMode } from '../game/weatherLogic';
 import { BigMapModal } from './BigMapModal';
 import { MiniMapRadar } from './MiniMapRadar';
 import { MultiplayerModal } from './MultiplayerModal';
@@ -64,6 +66,7 @@ interface HudOverlayProps {
   truckColor: TruckColorId;
   roofTopper: RoofTopperId;
   headlightMode: HeadlightMode;
+  weatherMode: WeatherMode;
   timeOfDay: TimeOfDay;
   cameraMode: CameraMode;
   muted: boolean;
@@ -89,6 +92,7 @@ interface HudOverlayProps {
   onSelectColor: (color: TruckColorId) => void;
   onSelectTopper: (topper: RoofTopperId) => void;
   onSelectHeadlightMode: (mode: HeadlightMode) => void;
+  onSelectWeatherMode: (mode: WeatherMode) => void;
   onWashVehicle: () => void;
   onEmote: (emote: EmoteId) => void;
   onSelectTimeOfDay: (time: TimeOfDay) => void;
@@ -289,6 +293,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   truckColor,
   roofTopper,
   headlightMode,
+  weatherMode,
   timeOfDay,
   cameraMode,
   muted,
@@ -314,6 +319,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onSelectColor,
   onSelectTopper,
   onSelectHeadlightMode,
+  onSelectWeatherMode,
   onWashVehicle,
   onEmote,
   onSelectTimeOfDay,
@@ -1536,6 +1542,31 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                               }`}
                             >
                               {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1 rounded-lg bg-black/40 p-1">
+                        <span className="flex items-center pl-1.5 pr-0.5 text-stone-400" aria-hidden="true">
+                          <CloudSun className="h-3.5 w-3.5 shrink-0" />
+                        </span>
+                        {WEATHER_OPTIONS.map((w) => {
+                          const active = weatherMode === w.id;
+                          return (
+                            <button
+                              key={w.id}
+                              type="button"
+                              onClick={() => onSelectWeatherMode(w.id)}
+                              aria-label={`Weather ${w.label}`}
+                              aria-pressed={active}
+                              className={`min-h-[34px] rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                                active
+                                  ? 'bg-cyan-400 text-stone-950'
+                                  : 'text-stone-300 hover:text-white'
+                              }`}
+                            >
+                              {w.label}
                             </button>
                           );
                         })}

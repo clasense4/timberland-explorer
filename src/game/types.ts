@@ -253,6 +253,8 @@ export interface HudSnapshot {
   dirtLabel: string;
   dirtCssHex: string;
   headlightsOn: boolean;
+  weatherMode: 'auto' | 'clear' | 'rain' | 'snow' | 'dust';
+  activeWeather: 'clear' | 'rain' | 'snow' | 'dust';
 }
 
 export interface GraphicsSettings {

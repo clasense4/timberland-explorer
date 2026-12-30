@@ -25,6 +25,7 @@ import {
   type VehicleType,
 } from './game/types';
 import type { HeadlightMode } from './game/vehicleRealism';
+import { isWeatherMode, type WeatherMode } from './game/weatherLogic';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -47,6 +48,13 @@ export default function App() {
   });
   const headlightModeRef = useRef<HeadlightMode>(headlightMode);
   headlightModeRef.current = headlightMode;
+  const [weatherMode, setWeatherMode] = useState<WeatherMode>(() => {
+    if (typeof window === 'undefined') return 'auto';
+    const raw = window.localStorage.getItem('timberland:weatherMode');
+    return isWeatherMode(raw) ? raw : 'auto';
+  });
+  const weatherModeRef = useRef<WeatherMode>(weatherMode);
+  weatherModeRef.current = weatherMode;
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('morning');
   const [cameraMode, setCameraMode] = useState<CameraMode>('chase');
   const [muted, setMuted] = useState(false);
@@ -145,6 +153,8 @@ export default function App() {
     dirtLabel: 'Mud',
     dirtCssHex: '#7c5a3c',
     headlightsOn: false,
+    weatherMode: 'auto',
+    activeWeather: 'rain',
   });
 
   useEffect(() => {
@@ -167,6 +177,7 @@ export default function App() {
     engine.setCompanionsEnabled(companionsEnabled);
     engine.setRoofTopper(roofTopper);
     engine.setHeadlightMode(headlightModeRef.current);
+    engine.setWeatherMode(weatherModeRef.current);
     engine.setGraphicsSettings(graphicsSettings);
     engine.audio.setMusicTrack(musicTrack);
     engine.audio.setMuted(muted);
@@ -300,6 +311,16 @@ export default function App() {
 
   const handleWashVehicle = useCallback(() => {
     engineRef.current?.washVehicle();
+  }, []);
+
+  const handleSelectWeatherMode = useCallback((mode: WeatherMode) => {
+    setWeatherMode(mode);
+    engineRef.current?.setWeatherMode(mode);
+    try {
+      window.localStorage.setItem('timberland:weatherMode', mode);
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
   const handleEmote = useCallback((emote: EmoteId) => {
@@ -487,6 +508,7 @@ export default function App() {
         truckColor={truckColor}
         roofTopper={roofTopper}
         headlightMode={headlightMode}
+        weatherMode={weatherMode}
         timeOfDay={timeOfDay}
         cameraMode={cameraMode}
         muted={muted}
@@ -512,6 +534,7 @@ export default function App() {
         onSelectColor={handleSelectColor}
         onSelectTopper={handleSelectTopper}
         onSelectHeadlightMode={handleSelectHeadlightMode}
+        onSelectWeatherMode={handleSelectWeatherMode}
         onWashVehicle={handleWashVehicle}
         onEmote={handleEmote}
         onSelectTimeOfDay={handleSelectTime}

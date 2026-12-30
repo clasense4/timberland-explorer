@@ -67,6 +67,16 @@ import {
   stepDirtAccumulation,
   type HeadlightMode,
 } from './vehicleRealism';
+import {
+  WEATHER_PROFILES,
+  createInitialWeatherState,
+  cycleWeatherMode as cycleWeatherModeUtil,
+  resolveBiomeWeather,
+  stepWeatherState,
+  type WeatherMode,
+  type WeatherState,
+} from './weatherLogic';
+import { createWeatherSystem, type WeatherSystem } from './weatherSystem';
 import { TRUCK_COLORS } from './types';
 
 const TOPPER_ANCHORS: Record<VehicleType, { y: number; z: number; scale: number }> = {
@@ -682,6 +692,12 @@ export class MonsterTruckGameEngine {
   private dirtLabel = 'Mud';
   private dirtCssHex = '#7c5a3c';
   private wiperTimer = 0;
+  private weatherSystem: WeatherSystem;
+  private weatherMode: WeatherMode = 'auto';
+  private weatherState: WeatherState = createInitialWeatherState('rain');
+  private readonly _weatherTintColor = new THREE.Color();
+  private readonly _weatherFogColor = new THREE.Color();
+  private readonly _weatherBgColor = new THREE.Color();
   private exhaustGroup: THREE.Group;
   private exhaustOuterGeo: THREE.BufferGeometry;
   private exhaustInnerGeo: THREE.BufferGeometry;
@@ -880,6 +896,8 @@ export class MonsterTruckGameEngine {
     this.scene.add(this.truck.root);
     this.headlightBeams = createHeadlightBeamRig(this.isSoftwareGl);
     this.attachHeadlightBeams();
+    this.weatherSystem = createWeatherSystem(this.isSoftwareGl);
+    this.scene.add(this.weatherSystem.group);
 
     // Exhaust turbo flame cones attached to chassisGroup rear
     this.exhaustGroup = new THREE.Group();
@@ -1502,6 +1520,41 @@ export class MonsterTruckGameEngine {
     this.wiperTimer = Math.max(this.wiperTimer, 1.8);
     setVehicleDirtUniforms(0, 0.4, 0.3, 0.2, 0.68);
     this.emitHud();
+  }
+
+  public setWeatherMode(mode: WeatherMode): void {
+    this.weatherMode = mode;
+    const biomeWeights = getGrandBiomeWeights(this.pos.x, this.pos.z);
+    const target = resolveBiomeWeather(this.mapId, mode, {
+      forest: biomeWeights.wood,
+      canyon: biomeWeights.desert,
+      city: biomeWeights.city,
+      ice: biomeWeights.ice,
+    });
+    const nextState = createInitialWeatherState(target);
+    this.weatherState = nextState;
+    this.weatherSystem.snapTo(nextState, this.timeOfDay);
+
+    const skyPreset = getSkyPreset(this.mapId, this.timeOfDay);
+    const wProfile = WEATHER_PROFILES[target];
+    const tintMix = skyPreset.isNight ? wProfile.fogTintMix * 0.45 : wProfile.fogTintMix;
+    this._weatherTintColor.setHex(wProfile.fogTintHex);
+    this._weatherFogColor.setHex(skyPreset.fog).lerp(this._weatherTintColor, tintMix);
+    this.fog.color.copy(this._weatherFogColor);
+    this.fog.density = skyPreset.fogDensity * nextState.fogDensityMul;
+    const bgMul = skyPreset.isNight ? 0.25 : 0.6;
+    this._weatherBgColor.setHex(skyPreset.bg).lerp(this._weatherFogColor, tintMix * bgMul);
+    (this.scene.background as THREE.Color).copy(this._weatherBgColor);
+    this.sunLight.intensity = skyPreset.sunIntensity * nextState.sunMul;
+    this.hemiLight.intensity = skyPreset.hemiIntensity * nextState.ambientMul;
+
+    this.emitHud();
+  }
+
+  public cycleWeatherMode(): WeatherMode {
+    const next = cycleWeatherModeUtil(this.weatherMode);
+    this.setWeatherMode(next);
+    return next;
   }
 
   public setMap(mapId: MapId): void {
@@ -3622,12 +3675,16 @@ export class MonsterTruckGameEngine {
       dirtLabel: this.dirtLabel,
       dirtCssHex: this.dirtCssHex,
       headlightsOn: this.headlightsOn,
+      weatherMode: this.weatherMode,
+      activeWeather: this.weatherState.active,
     });
     if (typeof document !== 'undefined') {
       document.body.dataset.dirt = this.dirtLevel.toFixed(2);
       document.body.dataset.headlights = this.headlightsOn ? 'on' : 'off';
       document.body.dataset.headlightMode = this.headlightMode;
       document.body.dataset.camera = this.cameraMode;
+      document.body.dataset.weatherMode = this.weatherMode;
+      document.body.dataset.weather = this.weatherState.active;
     }
   }
 
@@ -3710,6 +3767,50 @@ export class MonsterTruckGameEngine {
         city: biomeWeights.city,
         ice: biomeWeights.ice,
       });
+      // Dynamic weather & living atmosphere (auto-matched to biome with World tab override)
+      const skyPreset = getSkyPreset(this.mapId, this.timeOfDay);
+      const targetWeather = resolveBiomeWeather(this.mapId, this.weatherMode, {
+        forest: biomeWeights.wood,
+        canyon: biomeWeights.desert,
+        city: biomeWeights.city,
+        ice: biomeWeights.ice,
+      });
+      this.weatherState = stepWeatherState(this.weatherState, targetWeather, this.timeOfDay, dt);
+      const wProfile = WEATHER_PROFILES[this.weatherState.active];
+
+      // Modulate scene fog, ambient/sun light, and subtle rare distant lightning at dusk/night
+      const tintMix = skyPreset.isNight ? wProfile.fogTintMix * 0.45 : wProfile.fogTintMix;
+      this._weatherTintColor.setHex(wProfile.fogTintHex);
+      this._weatherFogColor.setHex(skyPreset.fog).lerp(this._weatherTintColor, tintMix);
+      this.fog.color.copy(this._weatherFogColor);
+      this.fog.density = skyPreset.fogDensity * this.weatherState.fogDensityMul;
+      const bgMul = skyPreset.isNight ? 0.25 : 0.6;
+      this._weatherBgColor.setHex(skyPreset.bg).lerp(this._weatherFogColor, tintMix * bgMul);
+      if (this.weatherState.lightningFlash > 0.01) {
+        this._weatherBgColor.lerp(this._weatherTintColor.setHex(0xcbe2ff), this.weatherState.lightningFlash * 0.35);
+      }
+      (this.scene.background as THREE.Color).copy(this._weatherBgColor);
+      const flashBoost = this.weatherState.lightningFlash * 2.4;
+      this.sunLight.intensity = skyPreset.sunIntensity * this.weatherState.sunMul + flashBoost;
+      this.hemiLight.intensity =
+        skyPreset.hemiIntensity * this.weatherState.ambientMul + flashBoost * 0.45;
+
+      // Update precipitation & living atmosphere particles around the moving camera/vehicle
+      const velX = Math.sin(this.yaw) * this.speed;
+      const velZ = -Math.cos(this.yaw) * this.speed;
+      this.weatherSystem.update(
+        this.weatherState,
+        this.timeOfDay,
+        this.pos.x,
+        this.pos.y,
+        this.pos.z,
+        velX,
+        velZ,
+        elapsed,
+        dt
+      );
+
+      // Update biome-matched dirt accumulation, rain wetness sheen & auto wipers
       this.dirtLabel = biomeDirt.label;
       this.dirtCssHex = biomeDirt.cssHex;
       const dirtStep = stepDirtAccumulation({
@@ -3718,7 +3819,7 @@ export class MonsterTruckGameEngine {
         steerAbs: Math.abs(this.steerAngle),
         groundedRatio: this.airborne ? 0 : 1,
         inWater: this.wasInWater,
-        buildupRate: biomeDirt.buildupRate,
+        buildupRate: biomeDirt.buildupRate * wProfile.dirtBuildMul,
         currentDirt: this.dirtLevel,
         currentWetness: this.dirtWetness,
       });
@@ -3726,19 +3827,22 @@ export class MonsterTruckGameEngine {
       this.dirtWetness = dirtStep.wetness;
       if (dirtStep.justSplashed) {
         this.wiperTimer = Math.max(this.wiperTimer, 2.2);
+      } else if (this.weatherState.wiperActive) {
+        // Keep wipers sweeping steadily during rain or snow
+        this.wiperTimer = Math.max(this.wiperTimer, 0.8);
       } else if (this.wiperTimer > 0) {
         this.wiperTimer = Math.max(0, this.wiperTimer - dt);
       }
+      const effectiveWetness = Math.max(this.dirtWetness, this.weatherState.wetness);
       setVehicleDirtUniforms(
         this.dirtLevel,
         biomeDirt.r,
         biomeDirt.g,
         biomeDirt.b,
-        this.dirtWetness
+        effectiveWetness
       );
 
       // Update working headlights, volumetric beams, brake flare, reverse lamps & turn signals
-      const skyPreset = getSkyPreset(this.mapId, this.timeOfDay);
       const lightState = computeVehicleLightState({
         mode: this.headlightMode,
         timeOfDay: this.timeOfDay,
@@ -4092,6 +4196,7 @@ export class MonsterTruckGameEngine {
     this.network.disconnect();
     this.clearRemotePlayers();
     this.audio.dispose();
+    this.weatherSystem.dispose();
     this.headlightBeams.dispose();
     this.truck.dispose();
     this.npcTraffic.dispose();
